@@ -150,6 +150,10 @@ class MainWindow(QWidget):
         for b in (copy_in, copy_out):
             b.setObjectName("small")
             b.setToolTip("Copy this text so you can paste it somewhere")
+        paste_in = QPushButton("Paste")
+        paste_in.setObjectName("small")
+        paste_in.setToolTip("Paste text you copied (like a secret code from a friend)")
+        paste_in.clicked.connect(lambda: (self.input.setFocus(), self.input.paste()))
         clear_in = QPushButton("Clear")
         clear_out = QPushButton("Clear")
         for b in (clear_in, clear_out):
@@ -179,6 +183,7 @@ class MainWindow(QWidget):
         h1 = QHBoxLayout()
         h1.addWidget(self.in_label, 1)
         h1.addWidget(clear_in)
+        h1.addWidget(paste_in)
         h1.addWidget(copy_in)
         h2 = QHBoxLayout()
         h2.addWidget(self.out_label, 1)
@@ -202,6 +207,7 @@ class MainWindow(QWidget):
 
         # ---- wiring
         self.ring.keyChanged.connect(lambda _: self.refresh())
+        self.ring.moved.connect(self.update_key_label)
         self.input.textChanged.connect(self.refresh)
         self.mode_make.toggled.connect(self.on_mode)
         left_btn.clicked.connect(lambda: self.ring.step(-1))
@@ -238,9 +244,13 @@ class MainWindow(QWidget):
 
     def refresh(self):
         k = self.key()
-        self.key_label.setText(f"Secret Key: {k}  (A→{chr(65 + k)})")
+        self.update_key_label()
         text = self.input.toPlainText()
         self.output.setPlainText(decrypt(text, k) if self.cracking() else encrypt(text, k))
+
+    def update_key_label(self):
+        o, i = self.ring.letters()
+        self.key_label.setText(f"Secret Key: {o} → {i}")
 
     def code_and_message(self):
         """Return (secret code, readable message) regardless of mode."""
@@ -248,8 +258,8 @@ class MainWindow(QWidget):
         return (a, b) if self.cracking() else (b, a)
 
     def key_line(self) -> str:
-        k = self.key()
-        return f"Secret Key: {k} (turn your ring so A lines up with {chr(65 + k)})"
+        o, i = self.ring.letters()
+        return f"Secret Key: {o} → {i} (turn your ring so {o} lines up with {i})"
 
     def copy(self, text: str):
         QGuiApplication.clipboard().setText(text)

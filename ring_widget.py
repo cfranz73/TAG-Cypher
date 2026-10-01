@@ -106,11 +106,14 @@ BLACK_INNER = QColor("#15111d")
 SNAP_MS = 120
 SPIN_MS = 12000
 WINDUP_MS = 1000      # slow backwards wind-up at the start of a spin
+OUTER_DELAY_MS = 1330  # the outer ring starts spinning (the other way) this long after the inner one
+OUTER_TURNS = (2, 4)   # the outer ring spins this many full turns (random in range) plus a random number of letters
 WINDUP_STEPS = 1.0    # how many letters the wind-up goes back
 
 
 class RingWidget(QWidget):
     keyChanged = Signal(int)
+    moved = Signal()  # the ring moved or settled (letters at the marker may have changed)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -124,11 +127,17 @@ class RingWidget(QWidget):
         self._dragging = False
         self._spinning = False
         self._quiet = False
+        self._q = 0.0  # outer ring position in letter steps (only moves during Spin/Reset)
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(SNAP_MS)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_anim)
         self._anim.finished.connect(self._on_anim_done)
+        self._qanim = QVariantAnimation(self)  # outer ring going home on Reset
+        self._qanim.setDuration(SNAP_MS)
+        self._qanim.setEasingCurve(QEasingCurve.OutCubic)
+        self._qanim.valueChanged.connect(self._on_qanim)
+        self._qanim.finished.connect(self._on_anim_done)
         self._sanim = QVariantAnimation(self)  # progress 0..1 for the spin
         self._sanim.setStartValue(0.0)
         self._sanim.setEndValue(1.0)
@@ -146,13 +155,13 @@ class RingWidget(QWidget):
         if not animate:
             self._stop_anims()
             self._end_spin()
-            self._pos = float(key)
+            self._q = float(round(self._q))
+            self._pos = self._q + key
             self._set_key(key)
-            self.update()
+            self._refresh()
             return
-        # shortest way round
-        cur = self._pos % N
-        diff = (key - cur + N / 2) % N - N / 2
+        # shortest way round (the key is the inner ring's position relative to the outer ring)
+        diff = (round(self._q) + key - self._pos + N / 2) % N - N / 2
         self._animate_to(self._pos + diff, quiet)
 
     def step(self, n: int):
@@ -166,11 +175,28 @@ class RingWidget(QWidget):
         p = QPainter(img)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
-        self._paint_ring(p, QRectF(0, 0, size, size), self._pos, with_glow=False)
+        self._paint_ring(p, QRectF(0, 0, size, size), self._pos, with_glow=False, outer_deg=self._outer_deg())
         p.end()
         return img
 
     # ---- internals --------------------------------------------------------
+    def _refresh(self):
+        self.update()
+        self.moved.emit()
+
+    def letters(self):
+        """(outer letter, inner letter) currently lined up at the 12 o'clock marker."""
+        o = int(round(-TURN_SIGN * self._q)) % N
+        i = int(round(-TURN_SIGN * self._pos)) % N
+        return ALPHABET[o], ALPHABET[i]
+
+    def _rel(self) -> int:
+        """The Secret Key: how far the inner ring is turned relative to the outer ring."""
+        return int(round(self._pos - self._q)) % N
+
+    def _outer_deg(self) -> float:
+        return TURN_SIGN * self._q * STEP
+
     def _set_key(self, key: int):
         if key != self._key:
             self._key = key
@@ -187,8 +213,12 @@ class RingWidget(QWidget):
         self._spinning = True
         play_spin()
         self._spin_start = round(self._pos)
+        self._q = float(round(self._q))
+        self._q_start = self._q
         sign = random.choice((-1, 1))  # either direction
         self._spin_dist = sign * (random.randint(3, 5) * N + random.randint(0, N - 1))
+        # the outer ring goes the other way and also lands on a random letter
+        self._q_dist = -sign * (random.randint(*OUTER_TURNS) * N + random.randint(0, N - 1))
         self._sanim.start()
 
     def _on_spin(self, t):
@@ -200,25 +230,52 @@ class RingWidget(QWidget):
             v = (t - split) / (1 - split)
             f = -back + (1 + back) * (1 - (1 - v) ** 4)  # fast start, slows to a stop
         self._pos = self._spin_start + self._spin_dist * f
-        self._tick(int(round(self._pos)) % N)
-        self.update()
+        o = max(0.0, (t * SPIN_MS - OUTER_DELAY_MS) / (SPIN_MS - OUTER_DELAY_MS))
+        o = 1 - (1 - o) ** 4  # same slow-down as the inner ring, so both stop together
+        self._q = self._q_start + self._q_dist * o
+        self._tick(self._rel())
+        self._refresh()
 
     def _stop_anims(self):
         self._anim.stop()
+        self._qanim.stop()
         self._sanim.stop()
 
     def reset(self):
         play_blink()
-        self.setKey(0, quiet=True)  # blink instead of click sounds for Reset
+        # the outer ring goes back to its home position too
+        self._stop_anims()
+        self._end_spin()
+        q0 = round(self._q)
+        self._q = float(q0)
+        home = round(q0 / N) * N
+        diff = (home - self._pos + N / 2) % N - N / 2
+        self._animate_to(self._pos + diff, quiet=True)  # blink instead of click sounds for Reset
+        if home != q0:
+            self._qanim.setStartValue(float(q0))
+            self._qanim.setEndValue(float(home))
+            self._qanim.start()
 
     def randomKey(self):
-        k = random.choice([x for x in range(N) if x != self._key])
+        """Pick a random outer letter and a random key (so a random inner letter too)."""
         play_boing()
-        self.setKey(k, quiet=True)  # boing instead of click sounds for the ? button
+        self._stop_anims()
+        self._end_spin()
+        q0 = round(self._q)
+        self._q = float(q0)
+        new_q = q0 + random.randint(-N // 2, N // 2)
+        k = random.choice([x for x in range(N) if x != self._key])
+        diff = (new_q + k - self._pos + N / 2) % N - N / 2
+        self._animate_to(self._pos + diff, quiet=True)  # boing instead of click sounds for the ? button
+        if new_q != q0:
+            self._qanim.setStartValue(float(q0))
+            self._qanim.setEndValue(float(new_q))
+            self._qanim.start()
 
     def _animate_to(self, target: float, quiet: bool = False):
         self._stop_anims()
         self._end_spin()
+        self._q = float(round(self._q))
         self._quiet = quiet
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.setDuration(SNAP_MS)
@@ -226,15 +283,20 @@ class RingWidget(QWidget):
         self._anim.setEndValue(float(target))
         if abs(target - self._pos) < 1e-6:
             self._pos = float(target) % N
-            self._set_key(int(round(self._pos)) % N)
-            self.update()
+            self._set_key(self._rel())
+            self._refresh()
             return
         self._anim.start()
 
     def _on_anim(self, v):
         self._pos = float(v)
-        self._tick(int(round(self._pos)) % N)
-        self.update()
+        self._tick(self._rel())
+        self._refresh()
+
+    def _on_qanim(self, v):
+        self._q = float(v)
+        self._tick(self._rel())
+        self._refresh()
 
     def _end_spin(self):
         if self._spinning:
@@ -244,8 +306,9 @@ class RingWidget(QWidget):
     def _on_anim_done(self):
         self._end_spin()
         self._pos = round(self._pos) % N
-        self._set_key(int(self._pos) % N)
-        self.update()
+        self._q = round(self._q) % N
+        self._set_key(self._rel())
+        self._refresh()
 
     def _geometry(self):
         side = min(self.width(), self.height())
@@ -267,6 +330,7 @@ class RingWidget(QWidget):
         self.setFocus()
         self._stop_anims()
         self._end_spin()
+        self._q = float(round(self._q))
         self._quiet = False
         self._dragging = True
         self._last_angle = self._angle_at(e.position())
@@ -282,8 +346,8 @@ class RingWidget(QWidget):
         self._last_angle = a
         self._total += diff
         self._pos = self._grab_pos + TURN_SIGN * self._total / STEP
-        self._tick(int(round(self._pos)) % N)
-        self.update()
+        self._tick(self._rel())
+        self._refresh()
 
     def mouseReleaseEvent(self, e):
         if e.button() != Qt.LeftButton or not self._dragging:
@@ -313,9 +377,10 @@ class RingWidget(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
         c, R = self._geometry()
-        self._paint_ring(p, QRectF(c.x() - R, c.y() - R, 2 * R, 2 * R), self._pos, with_glow=True)
+        self._paint_ring(p, QRectF(c.x() - R, c.y() - R, 2 * R, 2 * R), self._pos, with_glow=True,
+                         outer_deg=self._outer_deg())
 
-    def _paint_ring(self, p: QPainter, rect: QRectF, pos: float, with_glow: bool):
+    def _paint_ring(self, p: QPainter, rect: QRectF, pos: float, with_glow: bool, outer_deg: float = 0.0):
         full = rect.width() / 2
         R = full * 0.93
         p.save()
@@ -348,7 +413,10 @@ class RingWidget(QWidget):
         p.drawText(QRectF(-r_hub, -r_hub, 2 * r_hub, 2 * r_hub), Qt.AlignCenter, "TAG\nCYPHER")
 
         # outer letters (fixed, ~30% bigger than the inner ones)
+        p.save()
+        p.rotate(outer_deg)
         self._draw_letters(p, R * 0.86, R * 0.15)
+        p.restore()
 
         # fixed marker at 12 o'clock
         p.setPen(Qt.NoPen)
