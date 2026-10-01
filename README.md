@@ -8,10 +8,11 @@ A digital twin of the 3D-printed shift-cipher ring. Type a message, turn the inn
 
 ## Using it
 - **Turn the ring:** drag the inner ring in a circle, use the mouse wheel, Left/Right arrows (after clicking the ring), or the ◀ ▶ buttons. It snaps to the nearest letter, with a click sound for each letter.
-- **?** picks a random Secret Key (boing sound). **Reset** sets the key to 0 (blink sound).
-- **Spin** spins the ring for 12 seconds: a short slow wind-up backwards, then a fast spin in a random direction that slows onto a random letter. The outer ring starts 1.33 seconds later, spins the other way and also lands on a random letter, so after a spin the Secret Key is how far the inner ring is turned *relative to* the outer ring. **Reset** sends both rings back home.
+- **Secret Key display:** shows the letters lined up at the 12 o'clock marker as `Outer → Inner` (for example `F → K`). The same line goes under the code in Preview and prints with it.
+- **?** moves both rings to random letters and picks a random Secret Key (boing sound). **Reset** sends both rings home to `A → A` (blink sound).
+- **Spin** spins the ring for 12 seconds: a short slow wind-up backwards, then a fast spin in a random direction that slows onto a random letter. The outer ring starts 1.33 seconds later, spins the other way and also lands on a random letter, so after a spin the Secret Key is how far the inner ring is turned *relative to* the outer ring.
 - **Make Secret Code / Crack Secret Code** switches direction. In Crack mode, paste the code into the top box and set the ring to the key.
-- Each text box has its own **Clear** and **Copy** buttons.
+- Each text box has its own **Clear** and **Copy** buttons. The top box also has **Paste**, handy for pasting a code from a friend.
 - **Preview** shows the Secret Code on parchment (`art/output_1.png`). Pick any installed font, a size and a color for the code; the Secret Key line underneath is always Comic Sans. **Print** in the preview prints the page as shown.
 - The last key, window size and Preview font/size/color are saved in `%APPDATA%\TAGCypher\settings.json`.
 
