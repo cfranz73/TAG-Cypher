@@ -1,0 +1,337 @@
+"""TAG Cypher - a digital twin of the shift-cipher ring."""
+import json
+import os
+import sys
+from html import escape
+from urllib.parse import quote
+
+from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+from PySide6.QtGui import QTextDocument
+from PySide6.QtCore import QSizeF
+from PySide6.QtWidgets import (
+    QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QLabel, QMessageBox,
+    QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+)
+
+from cipher import decrypt, encrypt
+from preview import PreviewDialog
+from ring_widget import RingWidget
+
+MAILTO_LIMIT = 1800
+SUBJECT = "TAG Cypher secret message"
+
+STYLE = """
+QWidget { background: #14101c; color: #e9d8ff; font-family: 'Segoe UI'; font-size: 13pt; }
+QLabel#heading { font-size: 15pt; font-weight: 700; color: #c98bff; }
+QLabel#key { font-size: 24pt; font-weight: 800; color: #ffffff; background: #2a1646;
+             border: 2px solid #b44cff; border-radius: 14px; padding: 8px 14px; }
+QPlainTextEdit { background: #0b0910; color: #d9b3ff; border: 2px solid #8a3fc4;
+                 border-radius: 12px; padding: 8px; font-size: 16pt; font-weight: 600;
+                 selection-background-color: #b44cff; selection-color: white; }
+QPlainTextEdit:focus { border-color: #d28bff; }
+QPushButton { background: #7b2fd0; color: white; border: none; border-radius: 12px;
+              padding: 10px 18px; font-size: 14pt; font-weight: 700; }
+QPushButton:hover { background: #9a4cf0; }
+QPushButton:pressed { background: #5d1fa8; }
+QPushButton:checked { background: #d28bff; color: #1a0b2e; }
+QPushButton#arrow { font-size: 22pt; padding: 6px 26px; }
+QPushButton#small { padding: 6px 14px; font-size: 12pt; background: #3a2060; }
+QPushButton#small:hover { background: #55308a; }
+QCheckBox { font-size: 12pt; spacing: 8px; }
+QCheckBox::indicator { width: 20px; height: 20px; border: 2px solid #b44cff; border-radius: 5px; background: #0b0910; }
+QCheckBox::indicator:checked { background: #b44cff; }
+QSplitter::handle { background: #2a1646; width: 6px; }
+QToolTip { background: #2a1646; color: white; border: 1px solid #b44cff; font-size: 12pt; }
+"""
+
+
+def resource(name: str) -> str:
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
+
+
+def settings_path() -> str:
+    return os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "TAGCypher", "settings.json")
+
+
+def load_settings() -> dict:
+    try:
+        with open(settings_path(), encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(data: dict):
+    try:
+        os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
+        with open(settings_path(), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError:
+        pass
+
+
+class MainWindow(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("TAG Cypher")
+        self.setMinimumSize(900, 600)
+        icon = resource("tag_cypher.ico")
+        if os.path.exists(icon):
+            self.setWindowIcon(QIcon(icon))
+        s = self.settings = load_settings()
+
+        self.ring = RingWidget()
+        self.key_label = QLabel(alignment=Qt.AlignCenter)
+        self.key_label.setObjectName("key")
+        self.key_label.setToolTip("The Secret Key tells your friend how to turn their ring")
+
+        # ---- right pane
+        left_btn = QPushButton("◀")
+        right_btn = QPushButton("▶")
+        for b, tip in ((left_btn, "Turn the inside ring one letter to the left"),
+                       (right_btn, "Turn the inside ring one letter to the right")):
+            b.setObjectName("arrow")
+            b.setToolTip(tip)
+            b.setAutoDefault(False)
+            b.setFocusPolicy(Qt.NoFocus)
+        rand_btn = QPushButton("?")
+        rand_btn.setObjectName("arrow")
+        rand_btn.setToolTip("Pick a random Secret Key")
+        rand_btn.setFocusPolicy(Qt.NoFocus)
+        spin_btn = QPushButton("Spin")
+        spin_btn.setToolTip("Spin the ring and see where it lands!")
+        spin_btn.setFocusPolicy(Qt.NoFocus)
+        reset = QPushButton("Reset")
+        reset.setToolTip("Put the ring back to key 0")
+        reset.setFocusPolicy(Qt.NoFocus)
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(rand_btn)
+        row.addWidget(left_btn)
+        row.addWidget(reset)
+        row.addWidget(right_btn)
+        row.addWidget(spin_btn)
+        row.addStretch()
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.addWidget(self.ring, 1)
+        rl.addWidget(self.key_label)
+        rl.addLayout(row)
+
+        # ---- left pane
+        self.mode_make = QPushButton("Make Secret Code")
+        self.mode_crack = QPushButton("Crack Secret Code")
+        self.mode_make.setToolTip("Turn your message into a secret code")
+        self.mode_crack.setToolTip("Paste a secret code to read the message")
+        for b in (self.mode_make, self.mode_crack):
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.NoFocus)
+        self.mode_make.setChecked(True)
+        grp = QButtonGroup(self)
+        grp.setExclusive(True)
+        grp.addButton(self.mode_make)
+        grp.addButton(self.mode_crack)
+        modes = QHBoxLayout()
+        modes.addWidget(self.mode_make)
+        modes.addWidget(self.mode_crack)
+
+        self.in_label = QLabel(objectName="heading")
+        self.out_label = QLabel(objectName="heading")
+        self.input = QPlainTextEdit()
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.input.setTabChangesFocus(True)
+        copy_in = QPushButton("Copy")
+        copy_out = QPushButton("Copy")
+        for b in (copy_in, copy_out):
+            b.setObjectName("small")
+            b.setToolTip("Copy this text so you can paste it somewhere")
+        clear_in = QPushButton("Clear")
+        clear_out = QPushButton("Clear")
+        for b in (clear_in, clear_out):
+            b.setObjectName("small")
+            b.setToolTip("Erase just this box")
+        copy_in.clicked.connect(lambda: self.copy(self.input.toPlainText()))
+        copy_out.clicked.connect(lambda: self.copy(self.output.toPlainText()))
+
+        email = QPushButton("Email")
+        email.setToolTip("Send the secret code and key in an email")
+        previewb = QPushButton("Preview")
+        previewb.setToolTip("See your Secret Code on old paper, pick a font and color, and print it")
+        printb = QPushButton("Print")
+        printb.setToolTip("Print the secret code and key")
+        self.print_plain = QCheckBox("Include my Secret Code?")
+        self.print_plain.setToolTip("Also print the readable message on the page")
+        previewb.clicked.connect(self.show_preview)
+        email.clicked.connect(self.send_email)
+        printb.clicked.connect(self.print_page)
+        actions = QHBoxLayout()
+        actions.addWidget(previewb)
+        actions.addStretch()
+
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.addLayout(modes)
+        h1 = QHBoxLayout()
+        h1.addWidget(self.in_label, 1)
+        h1.addWidget(clear_in)
+        h1.addWidget(copy_in)
+        h2 = QHBoxLayout()
+        h2.addWidget(self.out_label, 1)
+        h2.addWidget(clear_out)
+        h2.addWidget(copy_out)
+        ll.addLayout(h1)
+        ll.addWidget(self.input, 1)
+        ll.addLayout(h2)
+        ll.addWidget(self.output, 1)
+        ll.addLayout(actions)
+
+        split = QSplitter(Qt.Horizontal)
+        split.addWidget(left)
+        split.addWidget(right)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 1)
+        split.setChildrenCollapsible(False)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.addWidget(split)
+
+        # ---- wiring
+        self.ring.keyChanged.connect(lambda _: self.refresh())
+        self.input.textChanged.connect(self.refresh)
+        self.mode_make.toggled.connect(self.on_mode)
+        left_btn.clicked.connect(lambda: self.ring.step(-1))
+        right_btn.clicked.connect(lambda: self.ring.step(1))
+        reset.clicked.connect(self.ring.reset)
+        rand_btn.clicked.connect(self.ring.randomKey)
+        spin_btn.clicked.connect(self.ring.spin)
+        clear_in.clicked.connect(self.input.clear)
+        clear_out.clicked.connect(self.output.clear)
+
+        w, h = s.get("width", 1100), s.get("height", 700)
+        self.resize(max(900, int(w)), max(600, int(h)))
+        self.ring.setKey(int(s.get("key", 0)), animate=False)
+        self.on_mode()
+        self.input.setFocus()
+
+    # ---- helpers
+    def cracking(self) -> bool:
+        return self.mode_crack.isChecked()
+
+    def key(self) -> int:
+        return self.ring.key()
+
+    def on_mode(self):
+        if self.cracking():
+            self.in_label.setText("Secret Code (paste it here)")
+            self.out_label.setText("Your Message")
+            self.input.setPlaceholderText("Paste a secret code here…")
+        else:
+            self.in_label.setText("Your Message")
+            self.out_label.setText("Secret Code")
+            self.input.setPlaceholderText("Type your message here…")
+        self.refresh()
+
+    def refresh(self):
+        k = self.key()
+        self.key_label.setText(f"Secret Key: {k}  (A→{chr(65 + k)})")
+        text = self.input.toPlainText()
+        self.output.setPlainText(decrypt(text, k) if self.cracking() else encrypt(text, k))
+
+    def code_and_message(self):
+        """Return (secret code, readable message) regardless of mode."""
+        a, b = self.input.toPlainText(), self.output.toPlainText()
+        return (a, b) if self.cracking() else (b, a)
+
+    def key_line(self) -> str:
+        k = self.key()
+        return f"Secret Key: {k} (turn your ring so A lines up with {chr(65 + k)})"
+
+    def copy(self, text: str):
+        QGuiApplication.clipboard().setText(text)
+
+    def info(self, title: str, text: str):
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setStyleSheet(STYLE)
+        box.exec()
+
+    # ---- email
+    def send_email(self):
+        code, _ = self.code_and_message()
+        if not code.strip():
+            self.info("Nothing to send yet", "Type a message first, then press Email.")
+            return
+        body = f"{code}\n\n{self.key_line()}"
+        url = f"mailto:?subject={quote(SUBJECT)}&body={quote(body.replace(chr(10), chr(13) + chr(10)))}"
+        if len(url) > MAILTO_LIMIT or not QDesktopServices.openUrl(QUrl.fromEncoded(url.encode("ascii"))):
+            self.copy(f"{SUBJECT}\n\n{body}")
+            self.info("Copied!", "Your message is too long to put in an email automatically "
+                                 "(or no email app was found).\n\nI copied it for you. "
+                                 "Open your email and paste it in.")
+
+    # ---- preview
+    def show_preview(self):
+        code, _ = self.code_and_message()
+        if not code.strip():
+            self.info("Nothing to preview yet", "Type a message first, then press Preview.")
+            return
+        dlg = PreviewDialog(self, code, self.key_line(), self.settings)
+        dlg.exec()
+        self.settings.update(dlg.choices())
+
+    # ---- print
+    def print_page(self):
+        code, message = self.code_and_message()
+        if not code.strip():
+            self.info("Nothing to print yet", "Type a message first, then press Print.")
+            return
+        printer = QPrinter(QPrinter.HighResolution)
+        if QPrintDialog(printer, self).exec() != QPrintDialog.Accepted:
+            return
+        self.render_page(printer)
+
+    def render_page(self, printer):
+        code, message = self.code_and_message()
+        doc = QTextDocument()
+        doc.setDefaultFont(QFont("Segoe UI", 16))
+        page = printer.pageRect(QPrinter.Point)
+        doc.setPageSize(QSizeF(page.width(), page.height()))
+        doc.addResource(QTextDocument.ImageResource, QUrl("ring.png"), self.ring.render_image(600))
+
+        def para(t):
+            return escape(t).replace("\n", "<br>")
+
+        html = (
+            '<div align="center"><img src="ring.png" width="200" height="200"></div>'
+            '<h1 align="center" style="color:#6b21a8">TAG Cypher Secret Message</h1>'
+            f'<p style="font-size:26pt; font-family:Consolas,monospace; font-weight:bold">{para(code)}</p>'
+            f'<p style="font-size:20pt; font-weight:bold; color:#6b21a8">{escape(self.key_line())}</p>'
+        )
+        if self.print_plain.isChecked():
+            html += f'<hr><p style="font-size:14pt; color:#555">My message:</p><p style="font-size:18pt">{para(message)}</p>'
+        doc.setHtml(html)
+        doc.print_(printer)
+
+    # ---- persistence
+    def closeEvent(self, e):
+        save_settings({**self.settings, "key": self.key(), "width": self.width(), "height": self.height()})
+        super().closeEvent(e)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("TAG Cypher")
+    app.setStyleSheet(STYLE)
+    w = MainWindow()
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

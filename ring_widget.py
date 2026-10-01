@@ -1,0 +1,381 @@
+"""The interactive TAG Cypher ring."""
+import math
+import os
+import random
+import sys
+
+# Qt's FFmpeg backend hangs at the end of the spin MP3; Windows' own decoder is fine.
+os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
+
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QUrl, QVariantAnimation, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF, QRadialGradient
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+N = 26
+STEP = 360.0 / N
+
+# ---- DIRECTION SWITCH ------------------------------------------------------
+# False: turning the inner ring COUNTER-clockwise raises the key. This is what
+#        makes the picture agree with the cipher: at key 3 the inner "D" sits
+#        under the outer "A", so A -> D and HELLO -> KHOOR.
+# True:  turning clockwise raises the key instead (see README before using).
+CLOCKWISE_RAISES_KEY = False
+# -----------------------------------------------------------------------------
+TURN_SIGN = 1 if CLOCKWISE_RAISES_KEY else -1  # screen rotation sign per key step
+
+SOUND_DIR = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "sounds")
+
+
+class Sounds:
+    """MP3 playback: a looping-free spin sound plus a small pool of players for rapid clicks."""
+
+    def __init__(self):
+        self._spin = self._make("wheel_spin.mp3")
+        self._clicks = [self._make("ploep_dial_click.mp3") for _ in range(4)]
+        self._boing = self._make("cartoon-sound-single-boing.mp3")
+        self._blink = self._make("cartoon_blink.mp3")
+        self._next = 0
+
+    @staticmethod
+    def _make(name):
+        player = QMediaPlayer()
+        out = QAudioOutput()
+        player.setAudioOutput(out)
+        player.setSource(QUrl.fromLocalFile(os.path.join(SOUND_DIR, name)))
+        player._out = out  # keep the output alive with the player
+        return player
+
+    def click(self):
+        p = self._clicks[self._next]
+        self._next = (self._next + 1) % len(self._clicks)
+        p.setPosition(0)
+        p.play()
+
+    def blink(self):
+        self._blink.setPosition(0)
+        self._blink.play()
+
+    def boing(self):
+        self._boing.setPosition(0)
+        self._boing.play()
+
+    def spin(self):
+        self._spin.setPosition(0)
+        self._spin.play()
+
+    def stop_spin(self):
+        self._spin.stop()
+
+
+_sounds = None
+
+
+def _snd() -> Sounds:
+    global _sounds
+    if _sounds is None:
+        _sounds = Sounds()
+    return _sounds
+
+
+def play_click():
+    _snd().click()
+
+
+def play_blink():
+    _snd().blink()
+
+
+def play_boing():
+    _snd().boing()
+
+
+def play_spin():
+    _snd().spin()
+
+
+def stop_sound():
+    _snd().stop_spin()
+
+
+PURPLE = QColor("#b44cff")
+PURPLE_DIM = QColor("#8a3fc4")
+BLACK = QColor("#0b0910")
+BLACK_INNER = QColor("#15111d")
+SNAP_MS = 120
+SPIN_MS = 12000
+WINDUP_MS = 1000      # slow backwards wind-up at the start of a spin
+WINDUP_STEPS = 1.0    # how many letters the wind-up goes back
+
+
+class RingWidget(QWidget):
+    keyChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumSize(260, 260)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setCursor(Qt.OpenHandCursor)
+        self.setToolTip("Drag the inside ring in a circle to pick your Secret Key")
+        self._pos = 0.0  # inner ring position in letter steps (unwrapped while dragging)
+        self._key = 0
+        self._dragging = False
+        self._spinning = False
+        self._quiet = False
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(SNAP_MS)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._on_anim)
+        self._anim.finished.connect(self._on_anim_done)
+        self._sanim = QVariantAnimation(self)  # progress 0..1 for the spin
+        self._sanim.setStartValue(0.0)
+        self._sanim.setEndValue(1.0)
+        self._sanim.setDuration(SPIN_MS)
+        self._sanim.valueChanged.connect(self._on_spin)
+        self._sanim.finished.connect(self._on_anim_done)
+        _snd()  # load the sounds up front
+
+    # ---- public API -------------------------------------------------------
+    def key(self) -> int:
+        return self._key
+
+    def setKey(self, key: int, animate: bool = True, quiet: bool = False):
+        key %= N
+        if not animate:
+            self._stop_anims()
+            self._end_spin()
+            self._pos = float(key)
+            self._set_key(key)
+            self.update()
+            return
+        # shortest way round
+        cur = self._pos % N
+        diff = (key - cur + N / 2) % N - N / 2
+        self._animate_to(self._pos + diff, quiet)
+
+    def step(self, n: int):
+        """Move n letters (positive = raise the key)."""
+        base = round(self._anim.endValue()) if self._anim.state() == QVariantAnimation.Running and not self._spinning else round(self._pos)
+        self._animate_to(base + n)
+
+    def render_image(self, size: int) -> QImage:
+        img = QImage(size, size, QImage.Format_ARGB32)
+        img.fill(Qt.white)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.TextAntialiasing)
+        self._paint_ring(p, QRectF(0, 0, size, size), self._pos, with_glow=False)
+        p.end()
+        return img
+
+    # ---- internals --------------------------------------------------------
+    def _set_key(self, key: int):
+        if key != self._key:
+            self._key = key
+            self.keyChanged.emit(key)
+
+    def _tick(self, key: int):
+        if key != self._key and not self._spinning and not self._quiet:
+            play_click()
+        self._set_key(key)
+
+    def spin(self):
+        """Spin for SPIN_MS: a slow wind-up backwards first, then a fast spin that slows onto a random letter."""
+        self._stop_anims()
+        self._spinning = True
+        play_spin()
+        self._spin_start = round(self._pos)
+        sign = random.choice((-1, 1))  # either direction
+        self._spin_dist = sign * (random.randint(3, 5) * N + random.randint(0, N - 1))
+        self._sanim.start()
+
+    def _on_spin(self, t):
+        split = WINDUP_MS / SPIN_MS
+        back = WINDUP_STEPS / abs(self._spin_dist)  # wind-up as a fraction of the main travel
+        if t < split:
+            f = -back * (1 - math.cos(math.pi * t / split)) / 2
+        else:
+            v = (t - split) / (1 - split)
+            f = -back + (1 + back) * (1 - (1 - v) ** 4)  # fast start, slows to a stop
+        self._pos = self._spin_start + self._spin_dist * f
+        self._tick(int(round(self._pos)) % N)
+        self.update()
+
+    def _stop_anims(self):
+        self._anim.stop()
+        self._sanim.stop()
+
+    def reset(self):
+        play_blink()
+        self.setKey(0, quiet=True)  # blink instead of click sounds for Reset
+
+    def randomKey(self):
+        k = random.choice([x for x in range(N) if x != self._key])
+        play_boing()
+        self.setKey(k, quiet=True)  # boing instead of click sounds for the ? button
+
+    def _animate_to(self, target: float, quiet: bool = False):
+        self._stop_anims()
+        self._end_spin()
+        self._quiet = quiet
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.setDuration(SNAP_MS)
+        self._anim.setStartValue(float(self._pos))
+        self._anim.setEndValue(float(target))
+        if abs(target - self._pos) < 1e-6:
+            self._pos = float(target) % N
+            self._set_key(int(round(self._pos)) % N)
+            self.update()
+            return
+        self._anim.start()
+
+    def _on_anim(self, v):
+        self._pos = float(v)
+        self._tick(int(round(self._pos)) % N)
+        self.update()
+
+    def _end_spin(self):
+        if self._spinning:
+            self._spinning = False
+            stop_sound()
+
+    def _on_anim_done(self):
+        self._end_spin()
+        self._pos = round(self._pos) % N
+        self._set_key(int(self._pos) % N)
+        self.update()
+
+    def _geometry(self):
+        side = min(self.width(), self.height())
+        c = QPointF(self.width() / 2, self.height() / 2)
+        return c, side / 2
+
+    def _angle_at(self, pt) -> float:
+        c, _ = self._geometry()
+        return math.degrees(math.atan2(pt.y() - c.y(), pt.x() - c.x()))
+
+    # ---- input ------------------------------------------------------------
+    def mousePressEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        c, R = self._geometry()
+        d = e.position() - c
+        if math.hypot(d.x(), d.y()) > R * 1.05:
+            return
+        self.setFocus()
+        self._stop_anims()
+        self._end_spin()
+        self._quiet = False
+        self._dragging = True
+        self._last_angle = self._angle_at(e.position())
+        self._total = 0.0
+        self._grab_pos = self._pos
+        self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e):
+        if not self._dragging:
+            return
+        a = self._angle_at(e.position())
+        diff = (a - self._last_angle + 180) % 360 - 180  # wrap to -180..180
+        self._last_angle = a
+        self._total += diff
+        self._pos = self._grab_pos + TURN_SIGN * self._total / STEP
+        self._tick(int(round(self._pos)) % N)
+        self.update()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() != Qt.LeftButton or not self._dragging:
+            return
+        self._dragging = False
+        self.setCursor(Qt.OpenHandCursor)
+        self._animate_to(round(self._pos))
+
+    def wheelEvent(self, e):
+        dy = e.angleDelta().y()
+        if dy:
+            self.step(1 if dy > 0 else -1)
+        e.accept()
+
+    def keyPressEvent(self, e):
+        # Right = turn clockwise, Left = turn counter-clockwise
+        if e.key() == Qt.Key_Right:
+            self.step(TURN_SIGN)
+        elif e.key() == Qt.Key_Left:
+            self.step(-TURN_SIGN)
+        else:
+            super().keyPressEvent(e)
+
+    # ---- painting ---------------------------------------------------------
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.TextAntialiasing)
+        c, R = self._geometry()
+        self._paint_ring(p, QRectF(c.x() - R, c.y() - R, 2 * R, 2 * R), self._pos, with_glow=True)
+
+    def _paint_ring(self, p: QPainter, rect: QRectF, pos: float, with_glow: bool):
+        full = rect.width() / 2
+        R = full * 0.93
+        p.save()
+        p.translate(rect.center())
+
+        r_outer, r_split, r_hub = R, R * 0.72, R * 0.44
+
+        # outer band
+        p.setPen(QPen(PURPLE_DIM, max(1.5, R * 0.012)))
+        p.setBrush(BLACK)
+        p.drawEllipse(QPointF(0, 0), r_outer, r_outer)
+
+        # inner band (rotates)
+        p.save()
+        p.rotate(TURN_SIGN * pos * STEP)
+        p.setPen(QPen(PURPLE_DIM, max(1.5, R * 0.012)))
+        p.setBrush(BLACK_INNER)
+        p.drawEllipse(QPointF(0, 0), r_split - R * 0.015, r_split - R * 0.015)
+        self._draw_letters(p, R * 0.58, R * 0.105)
+        p.restore()
+
+        # hub
+        p.setPen(QPen(PURPLE_DIM, max(1.5, R * 0.012)))
+        p.setBrush(BLACK)
+        p.drawEllipse(QPointF(0, 0), r_hub, r_hub)
+        p.setPen(PURPLE)
+        f = QFont("Segoe UI", 10, QFont.Black)
+        f.setPixelSize(max(8, int(R * 0.16)))
+        p.setFont(f)
+        p.drawText(QRectF(-r_hub, -r_hub, 2 * r_hub, 2 * r_hub), Qt.AlignCenter, "TAG\nCYPHER")
+
+        # outer letters (fixed, ~30% bigger than the inner ones)
+        self._draw_letters(p, R * 0.86, R * 0.15)
+
+        # fixed marker at 12 o'clock
+        p.setPen(Qt.NoPen)
+        if with_glow:
+            g = QRadialGradient(QPointF(0, -R * 1.03), R * 0.12)
+            g.setColorAt(0, QColor(180, 76, 255, 140))
+            g.setColorAt(1, QColor(180, 76, 255, 0))
+            p.setBrush(g)
+            p.drawEllipse(QPointF(0, -R * 1.03), R * 0.12, R * 0.12)
+        p.setBrush(QColor("#ffffff"))
+        p.setPen(QPen(PURPLE, 1.5))
+        tri = QPolygonF([QPointF(-R * 0.045, -R * 1.075),
+                         QPointF(R * 0.045, -R * 1.075),
+                         QPointF(0, -R * 0.985)])
+        p.drawPolygon(tri)
+        p.restore()
+
+    def _draw_letters(self, p: QPainter, radius: float, px: float):
+        f = QFont("Arial Black", 10, QFont.Black)
+        f.setBold(True)
+        f.setPixelSize(max(6, int(px)))
+        p.setFont(f)
+        p.setPen(PURPLE)
+        box = px * 1.6
+        for i, ch in enumerate(ALPHABET):
+            p.save()
+            p.rotate(i * STEP)
+            p.translate(0, -radius)
+            p.drawText(QRectF(-box / 2, -box / 2, box, box), Qt.AlignCenter, ch)
+            p.restore()
