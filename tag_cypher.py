@@ -5,14 +5,14 @@ import sys
 from html import escape
 from urllib.parse import quote
 
-from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import QSizeF
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QLabel, QMessageBox,
-    QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QCheckBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPlainTextEdit, QPushButton, QSplitter, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from cipher import decrypt, encrypt
@@ -25,8 +25,10 @@ SUBJECT = "TAG Cypher secret message"
 STYLE = """
 QWidget { background: #14101c; color: #e9d8ff; font-family: 'Segoe UI'; font-size: 13pt; }
 QLabel#heading { font-size: 15pt; font-weight: 700; color: #c98bff; }
-QLabel#key { font-size: 24pt; font-weight: 800; color: #ffffff; background: #2a1646;
-             border: 2px solid #b44cff; border-radius: 14px; padding: 8px 14px; }
+QFrame#keybox { background: #2a1646; border: 2px solid #b44cff; border-radius: 14px; }
+QLabel#key { font-size: 24pt; font-weight: 800; color: #ffffff; background: transparent; border: none; padding: 8px 0; }
+QToolButton#copykey { background: transparent; border: none; border-radius: 8px; padding: 4px; }
+QToolButton#copykey:hover { background: #55308a; }
 QPlainTextEdit { background: #0b0910; color: #d9b3ff; border: 2px solid #8a3fc4;
                  border-radius: 12px; padding: 8px; font-size: 16pt; font-weight: 600;
                  selection-background-color: #b44cff; selection-color: white; }
@@ -45,6 +47,22 @@ QCheckBox::indicator:checked { background: #b44cff; }
 QSplitter::handle { background: #2a1646; width: 6px; }
 QToolTip { background: #2a1646; color: white; border: 1px solid #b44cff; font-size: 12pt; }
 """
+
+
+def copy_icon() -> QIcon:
+    """Two overlapping pages, drawn in code."""
+    pm = QPixmap(56, 56)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(QColor("#e9d8ff"), 4)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    p.drawRoundedRect(QRectF(20, 20, 28, 30), 5, 5)
+    p.setBrush(QColor("#2a1646"))
+    p.drawRoundedRect(QRectF(8, 6, 28, 30), 5, 5)
+    p.end()
+    return QIcon(pm)
 
 
 def resource(name: str) -> str:
@@ -88,6 +106,24 @@ class MainWindow(QWidget):
         self.key_label = QLabel(alignment=Qt.AlignCenter)
         self.key_label.setObjectName("key")
         self.key_label.setToolTip("The Secret Key tells your friend how to turn their ring")
+        copy_key = QToolButton()
+        copy_key.setObjectName("copykey")
+        copy_key.setIcon(copy_icon())
+        copy_key.setIconSize(QSize(28, 28))
+        copy_key.setCursor(Qt.PointingHandCursor)
+        copy_key.setFocusPolicy(Qt.NoFocus)
+        copy_key.setToolTip("Copy the Secret Key")
+        copy_key.clicked.connect(self.copy_key)
+        spacer = QWidget()
+        spacer.setFixedWidth(40)
+        spacer.setStyleSheet("background: transparent;")
+        keybox = QFrame()
+        keybox.setObjectName("keybox")
+        kl = QHBoxLayout(keybox)
+        kl.setContentsMargins(6, 0, 6, 0)
+        kl.addWidget(spacer)
+        kl.addWidget(self.key_label, 1)
+        kl.addWidget(copy_key)
 
         # ---- right pane
         left_btn = QPushButton("◀")
@@ -102,24 +138,32 @@ class MainWindow(QWidget):
         rand_btn.setObjectName("arrow")
         rand_btn.setToolTip("Pick a random Secret Key")
         rand_btn.setFocusPolicy(Qt.NoFocus)
+        inf_btn = QPushButton("∞")
+        inf_btn.setObjectName("arrow")
+        inf_btn.setCheckable(True)
+        inf_btn.setToolTip("Spin forever! Click the wheel to stop it")
+        inf_btn.setFocusPolicy(Qt.NoFocus)
         spin_btn = QPushButton("Spin")
         spin_btn.setToolTip("Spin the ring and see where it lands!")
         spin_btn.setFocusPolicy(Qt.NoFocus)
         reset = QPushButton("Reset")
         reset.setToolTip("Put the ring back to key 0")
         reset.setFocusPolicy(Qt.NoFocus)
+        top_row = QHBoxLayout()
+        top_row.addStretch()
+        for b in (rand_btn, spin_btn, inf_btn):
+            top_row.addWidget(b)
+        top_row.addStretch()
         row = QHBoxLayout()
         row.addStretch()
-        row.addWidget(rand_btn)
-        row.addWidget(left_btn)
-        row.addWidget(reset)
-        row.addWidget(right_btn)
-        row.addWidget(spin_btn)
+        for b in (left_btn, reset, right_btn):
+            row.addWidget(b)
         row.addStretch()
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.addWidget(self.ring, 1)
-        rl.addWidget(self.key_label)
+        rl.addWidget(keybox)
+        rl.addLayout(top_row)
         rl.addLayout(row)
 
         # ---- left pane
@@ -215,6 +259,8 @@ class MainWindow(QWidget):
         reset.clicked.connect(self.ring.reset)
         rand_btn.clicked.connect(self.ring.randomKey)
         spin_btn.clicked.connect(self.ring.spin)
+        inf_btn.clicked.connect(self.ring.infinite)
+        self.ring.infiniteChanged.connect(inf_btn.setChecked)
         clear_in.clicked.connect(self.input.clear)
         clear_out.clicked.connect(self.output.clear)
 
@@ -247,6 +293,10 @@ class MainWindow(QWidget):
         self.update_key_label()
         text = self.input.toPlainText()
         self.output.setPlainText(decrypt(text, k) if self.cracking() else encrypt(text, k))
+
+    def copy_key(self):
+        self.copy(self.key_label.text())
+        QToolTip.showText(QCursor.pos(), "Copied!", self)
 
     def update_key_label(self):
         o, i = self.ring.letters()

@@ -1,13 +1,14 @@
 """The interactive TAG Cypher ring."""
 import math
 import os
+import time
 import random
 import sys
 
 # Qt's FFmpeg backend hangs at the end of the spin MP3; Windows' own decoder is fine.
 os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QUrl, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QSizePolicy, QWidget
@@ -61,7 +62,8 @@ class Sounds:
         self._boing.setPosition(0)
         self._boing.play()
 
-    def spin(self):
+    def spin(self, loop: bool = False):
+        self._spin.setLoops(QMediaPlayer.Infinite if loop else 1)
         self._spin.setPosition(0)
         self._spin.play()
 
@@ -91,8 +93,8 @@ def play_boing():
     _snd().boing()
 
 
-def play_spin():
-    _snd().spin()
+def play_spin(loop: bool = False):
+    _snd().spin(loop)
 
 
 def stop_sound():
@@ -108,11 +110,15 @@ SPIN_MS = 12000
 WINDUP_MS = 1000      # slow backwards wind-up at the start of a spin
 OUTER_DELAY_MS = 1330  # the outer ring starts spinning (the other way) this long after the inner one
 OUTER_TURNS = (2, 4)   # the outer ring spins this many full turns (random in range) plus a random number of letters
+INF_SPEED = 10.0      # letters per second once the endless spin is up to speed
+INF_RAMP_S = 2.0      # seconds to speed up
+OUTER_BAND = 0.72      # grabbing outside this fraction of the ring radius turns the outer ring
 WINDUP_STEPS = 1.0    # how many letters the wind-up goes back
 
 
 class RingWidget(QWidget):
     keyChanged = Signal(int)
+    infiniteChanged = Signal(bool)  # the endless spin started / stopped
     moved = Signal()  # the ring moved or settled (letters at the marker may have changed)
 
     def __init__(self, parent=None):
@@ -121,10 +127,11 @@ class RingWidget(QWidget):
         self.setMinimumSize(260, 260)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.OpenHandCursor)
-        self.setToolTip("Drag the inside ring in a circle to pick your Secret Key")
+        self.setToolTip("Drag the inside ring (or the big outside letters) in a circle to pick your Secret Key")
         self._pos = 0.0  # inner ring position in letter steps (unwrapped while dragging)
         self._key = 0
         self._dragging = False
+        self._drag_outer = False
         self._spinning = False
         self._quiet = False
         self._q = 0.0  # outer ring position in letter steps (only moves during Spin/Reset)
@@ -138,6 +145,10 @@ class RingWidget(QWidget):
         self._qanim.setEasingCurve(QEasingCurve.OutCubic)
         self._qanim.valueChanged.connect(self._on_qanim)
         self._qanim.finished.connect(self._on_anim_done)
+        self._inf = False
+        self._itimer = QTimer(self)  # drives the endless spin
+        self._itimer.setInterval(16)
+        self._itimer.timeout.connect(self._on_infinite)
         self._sanim = QVariantAnimation(self)  # progress 0..1 for the spin
         self._sanim.setStartValue(0.0)
         self._sanim.setEndValue(1.0)
@@ -236,7 +247,71 @@ class RingWidget(QWidget):
         self._tick(self._rel())
         self._refresh()
 
+    def infinite(self):
+        """Endless spin: like Spin (wind-up, outer ring joins 1.33s later going the other way) but it never stops by itself."""
+        if self._inf:
+            self.stopInfinite()
+            return
+        self._stop_anims()
+        self._end_spin()
+        self._spinning = True
+        play_spin(loop=True)
+        self._i_start = round(self._pos)
+        self._q = float(round(self._q))
+        self._iq_start = self._q
+        self._i_sign = random.choice((-1, 1))
+        self._i_t0 = time.monotonic()
+        self._inf = True
+        self._itimer.start()
+        self.infiniteChanged.emit(True)
+
+    @staticmethod
+    def _ramp(tau: float) -> float:
+        """Distance (letters) travelled after tau seconds: speeds up, then constant speed."""
+        if tau <= 0:
+            return 0.0
+        if tau < INF_RAMP_S:
+            return INF_SPEED * tau * tau / (2 * INF_RAMP_S)
+        return INF_SPEED * (tau - INF_RAMP_S / 2)
+
+    def _on_infinite(self):
+        t = time.monotonic() - self._i_t0
+        w = WINDUP_MS / 1000
+        if t < w:
+            back = -WINDUP_STEPS * (1 - math.cos(math.pi * t / w)) / 2
+        else:
+            back = -WINDUP_STEPS + self._ramp(t - w)
+        self._pos = self._i_start + self._i_sign * back
+        self._q = self._iq_start - self._i_sign * self._ramp(t - OUTER_DELAY_MS / 1000)
+        self._tick(self._rel())
+        self._refresh()
+
+    def stopInfinite(self):
+        """Stop the endless spin and snap both rings onto the nearest letters."""
+        if not self._inf:
+            return
+        self._halt_infinite()
+        self._end_spin()
+        self._quiet = False
+        p0, q0 = self._pos, self._q
+        pt, qt = round(p0), round(q0)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.setDuration(SNAP_MS)
+        self._anim.setStartValue(float(p0))
+        self._anim.setEndValue(float(pt))
+        self._qanim.setStartValue(float(q0))
+        self._qanim.setEndValue(float(qt))
+        self._anim.start()
+        self._qanim.start()
+
+    def _halt_infinite(self):
+        if self._inf:
+            self._inf = False
+            self._itimer.stop()
+            self.infiniteChanged.emit(False)
+
     def _stop_anims(self):
+        self._halt_infinite()
         self._anim.stop()
         self._qanim.stop()
         self._sanim.stop()
@@ -271,6 +346,18 @@ class RingWidget(QWidget):
             self._qanim.setStartValue(float(q0))
             self._qanim.setEndValue(float(new_q))
             self._qanim.start()
+
+    def _move_outer_to(self, target: int):
+        """Snap/animate the outer ring onto a letter."""
+        self._stop_anims()
+        self._end_spin()
+        self._quiet = False
+        if abs(target - self._q) < 1e-6:
+            self._on_anim_done()
+            return
+        self._qanim.setStartValue(float(self._q))
+        self._qanim.setEndValue(float(target))
+        self._qanim.start()
 
     def _animate_to(self, target: float, quiet: bool = False):
         self._stop_anims()
@@ -328,14 +415,19 @@ class RingWidget(QWidget):
         if math.hypot(d.x(), d.y()) > R * 1.05:
             return
         self.setFocus()
+        if self._inf:
+            self.stopInfinite()  # a click on the wheel just stops the endless spin
+            return
         self._stop_anims()
         self._end_spin()
         self._q = float(round(self._q))
         self._quiet = False
         self._dragging = True
+        # grabbing the outer band (the big letters) turns the outer ring, anywhere inside turns the inner ring
+        self._drag_outer = math.hypot(d.x(), d.y()) > R * 0.93 * OUTER_BAND
         self._last_angle = self._angle_at(e.position())
         self._total = 0.0
-        self._grab_pos = self._pos
+        self._grab_pos = self._q if self._drag_outer else self._pos
         self.setCursor(Qt.ClosedHandCursor)
 
     def mouseMoveEvent(self, e):
@@ -345,7 +437,11 @@ class RingWidget(QWidget):
         diff = (a - self._last_angle + 180) % 360 - 180  # wrap to -180..180
         self._last_angle = a
         self._total += diff
-        self._pos = self._grab_pos + TURN_SIGN * self._total / STEP
+        moved = self._grab_pos + TURN_SIGN * self._total / STEP
+        if self._drag_outer:
+            self._q = moved
+        else:
+            self._pos = moved
         self._tick(self._rel())
         self._refresh()
 
@@ -354,12 +450,21 @@ class RingWidget(QWidget):
             return
         self._dragging = False
         self.setCursor(Qt.OpenHandCursor)
-        self._animate_to(round(self._pos))
+        if self._drag_outer:
+            self._move_outer_to(round(self._q))
+        else:
+            self._animate_to(round(self._pos))
 
     def wheelEvent(self, e):
         dy = e.angleDelta().y()
         if dy:
-            self.step(1 if dy > 0 else -1)
+            c, R = self._geometry()
+            d = e.position() - c
+            n = 1 if dy > 0 else -1
+            if math.hypot(d.x(), d.y()) > R * 0.93 * OUTER_BAND:
+                self._move_outer_to(round(self._q) + n)  # wheel over the outer letters turns the outer ring
+            else:
+                self.step(n)
         e.accept()
 
     def keyPressEvent(self, e):

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAG Cypher – Secret Code Ring</title>
+<meta name="description" content="Turn your messages into secret codes with the TAG Cypher ring. Spin the ring, share the code, and let your friends crack it!">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+  <section class="pane left">
+    <div class="modes" role="group" aria-label="Mode">
+      <button id="modeMake" class="mode on" title="Turn your message into a secret code">Make Secret Code</button>
+      <button id="modeCrack" class="mode" title="Paste a secret code to read the message">Crack Secret Code</button>
+    </div>
+
+    <div class="box">
+      <div class="boxhead">
+        <h2 id="inLabel">Your Message</h2>
+        <button class="small" id="clearIn" title="Erase just this box">Clear</button>
+        <button class="small" id="pasteIn" title="Paste text you copied (like a secret code from a friend)">Paste</button>
+        <button class="small" id="copyIn" title="Copy this text so you can paste it somewhere">Copy</button>
+      </div>
+      <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Type your message here…"></textarea>
+    </div>
+
+    <div class="box">
+      <div class="boxhead">
+        <h2 id="outLabel">Secret Code</h2>
+        <button class="small" id="clearOut" title="Erase just this box">Clear</button>
+        <button class="small" id="copyOut" title="Copy this text so you can paste it somewhere">Copy</button>
+      </div>
+      <textarea id="output" readonly spellcheck="false"></textarea>
+    </div>
+
+    <div class="actions">
+      <button id="previewBtn" title="See your Secret Code on old paper, pick a font and color, and print it">Preview</button>
+      <button id="muteBtn" class="small" title="Turn sounds on or off" aria-pressed="false">🔊 Sound on</button>
+    </div>
+    <p id="toast" class="toast" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="pane right">
+    <canvas id="ring" tabindex="0" aria-label="Cipher ring. Drag the inside ring, or use the left and right arrow keys."
+            title="Drag the inside ring (or the big outside letters) in a circle to pick your Secret Key"></canvas>
+    <div class="keybox">
+      <span class="keygap" aria-hidden="true"></span>
+      <span id="keyLabel" class="keylabel" aria-live="polite">Secret Key: A → A</span>
+      <button id="copyKey" class="iconbtn" title="Copy the Secret Key" aria-label="Copy the Secret Key">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg>
+      </button>
+    </div>
+    <div class="ringbtns">
+      <button class="arrow" id="randBtn" title="Pick a random Secret Key">?</button>
+      <button id="spinBtn" title="Spin the ring and see where it lands!">Spin</button>
+      <button class="arrow" id="infBtn" title="Spin forever! Click the wheel to stop it" aria-pressed="false">∞</button>
+    </div>
+    <div class="ringbtns">
+      <button class="arrow" id="leftBtn" title="Turn the inside ring one letter to the left">◀</button>
+      <button id="resetBtn" title="Put the ring back to the start">Reset</button>
+      <button class="arrow" id="rightBtn" title="Turn the inside ring one letter to the right">▶</button>
+    </div>
+  </section>
+</main>
+
+<div id="preview" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-label="Preview">
+    <div class="controls">
+      <label>Font <select id="fontSel"></select></label>
+      <button class="small" id="localFonts" hidden title="Use the fonts installed on this computer (your browser will ask permission)">My computer's fonts</button>
+      <label>Size <input id="sizeIn" type="number" min="10" max="120" value="36"></label>
+      <label>Color <input id="colorIn" type="color" value="#3b1f0a"></label>
+    </div>
+    <div class="stage">
+      <div class="page" id="page">
+        <img src="art/parchment.jpg" alt="" class="parchment">
+        <div class="text" id="pageText">
+          <div class="code" id="pageCode"></div>
+          <div class="keyline" id="pageKey"></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls bottom">
+      <button id="printBtn" title="Print this page">Print</button>
+      <button class="small" id="closeBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
