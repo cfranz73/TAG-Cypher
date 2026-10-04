@@ -11,12 +11,15 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import QSizeF
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
-    QPlainTextEdit, QPushButton, QSplitter, QToolButton, QToolTip, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QCheckBox, QColorDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPlainTextEdit, QPushButton, QSplitter, QTextEdit, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from cipher import decrypt, encrypt
+from note_editor import NoteEditor
 from preview import PreviewDialog
+import ring_widget
+import theme
 from ring_widget import RingWidget
 
 MAILTO_LIMIT = 1800
@@ -25,6 +28,13 @@ SUBJECT = "TAG Cypher secret message"
 STYLE = """
 QWidget { background: #14101c; color: #e9d8ff; font-family: 'Segoe UI'; font-size: 13pt; }
 QLabel#heading { font-size: 15pt; font-weight: 700; color: #c98bff; }
+QTextEdit { background: #0b0910; color: #d9b3ff; border: 2px solid #8a3fc4; border-radius: 12px; padding: 8px;
+            font-size: 16pt; font-weight: 600; selection-background-color: #b44cff; selection-color: white; }
+QTextEdit:focus { border-color: #d28bff; }
+QToolButton#nt { background: #3a2060; color: white; border: none; border-radius: 8px; padding: 0; }
+QToolButton#nt:hover { background: #55308a; }
+QToolButton#nt:checked { background: #d28bff; color: #1a0b2e; }
+QFontComboBox, QSpinBox { background: #0b0910; color: #e9d8ff; border: 2px solid #8a3fc4; border-radius: 8px; padding: 0 6px; font-size: 10pt; }
 QFrame#keybox { background: #2a1646; border: 2px solid #b44cff; border-radius: 14px; }
 QLabel#key { font-size: 24pt; font-weight: 800; color: #ffffff; background: transparent; border: none; padding: 8px 0; }
 QToolButton#copykey { background: transparent; border: none; border-radius: 8px; padding: 4px; }
@@ -39,6 +49,7 @@ QPushButton:hover { background: #9a4cf0; }
 QPushButton:pressed { background: #5d1fa8; }
 QPushButton:checked { background: #d28bff; color: #1a0b2e; }
 QPushButton#arrow { font-size: 22pt; padding: 6px 26px; }
+QPushButton#action { padding: 0 12px; font-size: 11pt; min-height: 42px; max-height: 42px; }
 QPushButton#small { padding: 6px 14px; font-size: 12pt; background: #3a2060; }
 QPushButton#small:hover { background: #55308a; }
 QCheckBox { font-size: 12pt; spacing: 8px; }
@@ -55,12 +66,36 @@ def copy_icon() -> QIcon:
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
-    pen = QPen(QColor("#e9d8ff"), 4)
+    pen = QPen(theme.qcolor("#e9d8ff"), 4)
     p.setPen(pen)
     p.setBrush(Qt.NoBrush)
     p.drawRoundedRect(QRectF(20, 20, 28, 30), 5, 5)
-    p.setBrush(QColor("#2a1646"))
+    p.setBrush(theme.qcolor("#2a1646"))
     p.drawRoundedRect(QRectF(8, 6, 28, 30), 5, 5)
+    p.end()
+    return QIcon(pm)
+
+
+def speaker_icon(muted: bool) -> QIcon:
+    """A speaker with sound waves (sound on) or a cross (muted), drawn in code."""
+    pm = QPixmap(48, 48)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    white = QColor("#ffffff")
+    p.setPen(Qt.NoPen)
+    p.setBrush(white)
+    p.drawPolygon([QPointF(6, 19), QPointF(15, 19), QPointF(26, 9), QPointF(26, 39), QPointF(15, 29), QPointF(6, 29)])
+    pen = QPen(white, 3.5)
+    pen.setCapStyle(Qt.RoundCap)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    if muted:
+        p.drawLine(33, 18, 44, 30)
+        p.drawLine(44, 18, 33, 30)
+    else:
+        p.drawArc(QRectF(20, 14, 18, 20), -60 * 16, 120 * 16)
+        p.drawArc(QRectF(17, 7, 28, 34), -60 * 16, 120 * 16)
     p.end()
     return QIcon(pm)
 
@@ -109,6 +144,7 @@ class MainWindow(QWidget):
         copy_key = QToolButton()
         copy_key.setObjectName("copykey")
         copy_key.setIcon(copy_icon())
+        self.copy_key_btn = copy_key
         copy_key.setIconSize(QSize(28, 28))
         copy_key.setCursor(Qt.PointingHandCursor)
         copy_key.setFocusPolicy(Qt.NoFocus)
@@ -167,8 +203,8 @@ class MainWindow(QWidget):
         rl.addLayout(row)
 
         # ---- left pane
-        self.mode_make = QPushButton("Make Secret Code")
-        self.mode_crack = QPushButton("Crack Secret Code")
+        self.mode_make = QPushButton("Encrypt")
+        self.mode_crack = QPushButton("Decrypt")
         self.mode_make.setToolTip("Turn your message into a secret code")
         self.mode_crack.setToolTip("Paste a secret code to read the message")
         for b in (self.mode_make, self.mode_crack):
@@ -189,8 +225,8 @@ class MainWindow(QWidget):
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.input.setTabChangesFocus(True)
-        copy_in = QPushButton("Copy")
-        copy_out = QPushButton("Copy")
+        self.copy_in = copy_in = QPushButton()
+        self.copy_out = copy_out = QPushButton()
         for b in (copy_in, copy_out):
             b.setObjectName("small")
             b.setToolTip("Copy this text so you can paste it somewhere")
@@ -198,8 +234,8 @@ class MainWindow(QWidget):
         paste_in.setObjectName("small")
         paste_in.setToolTip("Paste text you copied (like a secret code from a friend)")
         paste_in.clicked.connect(lambda: (self.input.setFocus(), self.input.paste()))
-        clear_in = QPushButton("Clear")
-        clear_out = QPushButton("Clear")
+        self.clear_in = clear_in = QPushButton("Clear")
+        self.clear_out = clear_out = QPushButton("Clear")
         for b in (clear_in, clear_out):
             b.setObjectName("small")
             b.setToolTip("Erase just this box")
@@ -217,9 +253,33 @@ class MainWindow(QWidget):
         previewb.clicked.connect(self.show_preview)
         email.clicked.connect(self.send_email)
         printb.clicked.connect(self.print_page)
-        actions = QHBoxLayout()
-        actions.addWidget(previewb)
-        actions.addStretch()
+        self.mute_btn = QPushButton()
+        self.mute_btn.setToolTip("Turn sounds on or off")
+        self.mute_btn.setFocusPolicy(Qt.NoFocus)
+        copy_all = QPushButton("Copy Key && Code")
+        copy_all.setToolTip("Copy the secret code and the Secret Key together, ready to paste into a message")
+        copy_all.clicked.connect(self.copy_key_and_code)
+        self.mute_btn.clicked.connect(lambda: self.set_muted(not ring_widget.MUTED))
+        theme_btn = QPushButton("Theme")
+        theme_btn.setToolTip("Change the main color of the whole app")
+        theme_btn.setFocusPolicy(Qt.NoFocus)
+        theme_btn.clicked.connect(self.pick_theme)
+        for b in (previewb, self.mute_btn, theme_btn, copy_all):
+            b.setObjectName("action")
+        previewb.setFixedWidth(86)
+        self.mute_btn.setFixedWidth(48)
+        self.mute_btn.setIconSize(QSize(24, 24))
+        theme_btn.setFixedWidth(76)
+        # one top row: Encrypt / Decrypt, then Preview, sound, Theme and Copy Key & Code
+        for b in (self.mode_make, self.mode_crack):
+            b.setObjectName("action")
+            b.setFixedWidth(88)
+        modes.setSpacing(6)
+        modes.addWidget(previewb)
+        modes.addWidget(self.mute_btn)
+        modes.addWidget(theme_btn)
+        modes.addWidget(copy_all)
+        modes.addStretch()
 
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -237,7 +297,31 @@ class MainWindow(QWidget):
         ll.addWidget(self.input, 1)
         ll.addLayout(h2)
         ll.addWidget(self.output, 1)
-        ll.addLayout(actions)
+        # Personal Note box: a small word processor (font, size, bold, italic, underline, colours, pictures...)
+        self.note = NoteEditor()
+        self.note.edit.setMinimumHeight(70)
+        if s.get("note_html"):
+            self.note.setHtml(s["note_html"])
+        note_label = QLabel("Personal Note", objectName="heading")
+        clear_note = QPushButton("Clear")
+        copy_note = QPushButton()
+        for b in (clear_note, copy_note):
+            b.setObjectName("small")
+        self.copy_icon_buttons = [copy_in, copy_out, copy_note]   # icon-only; re-drawn when the theme changes
+        for b in self.copy_icon_buttons:
+            b.setFixedWidth(46)
+            b.setIconSize(QSize(20, 20))
+            b.setIcon(copy_icon())
+        clear_note.setToolTip("Erase just this box")
+        copy_note.setToolTip("Copy this message with its fonts and colors")
+        clear_note.clicked.connect(self.note.clear)
+        copy_note.clicked.connect(self.note.copy_rich)
+        h3 = QHBoxLayout()
+        h3.addWidget(note_label, 1)
+        h3.addWidget(clear_note)
+        h3.addWidget(copy_note)
+        ll.addLayout(h3)
+        ll.addWidget(self.note, 1)
 
         split = QSplitter(Qt.Horizontal)
         split.addWidget(left)
@@ -267,6 +351,7 @@ class MainWindow(QWidget):
         w, h = s.get("width", 1100), s.get("height", 700)
         self.resize(max(900, int(w)), max(600, int(h)))
         self.ring.setKey(int(s.get("key", 0)), animate=False)
+        self.set_muted(bool(s.get("muted", False)))
         self.on_mode()
         self.input.setFocus()
 
@@ -276,6 +361,35 @@ class MainWindow(QWidget):
 
     def key(self) -> int:
         return self.ring.key()
+
+    def pick_theme(self):
+        c = QColorDialog.getColor(QColor(theme.current()), self, "Theme Color")
+        if c.isValid():
+            self.apply_theme(c.name())
+
+    def apply_theme(self, hex_color: str):
+        """Re-tint the whole app (stylesheet, ring, icons) to the chosen colour."""
+        self.settings["theme_color"] = theme.set_theme(hex_color)
+        ring_widget.apply_theme()
+        QApplication.instance().setStyleSheet(theme.style(STYLE))
+        self.copy_key_btn.setIcon(copy_icon())
+        for b in self.copy_icon_buttons:
+            b.setIcon(copy_icon())
+        self.ring.update()
+
+    def set_muted(self, muted: bool):
+        ring_widget.set_muted(muted)
+        self.mute_btn.setIcon(speaker_icon(muted))
+        self.mute_btn.setToolTip("Sound is off (click to turn on)" if muted else "Sound is on (click to mute)")
+        self.settings["muted"] = muted
+
+    def copy_key_and_code(self):
+        code, _ = self.code_and_message()
+        if not code.strip():
+            self.info("Nothing to copy yet", "Type a message first, then press Copy Secret Key & Code.")
+            return
+        self.copy(code + "\n\n" + self.key_line())
+        QToolTip.showText(QCursor.pos(), "Copied!", self)
 
     def on_mode(self):
         if self.cracking():
@@ -318,7 +432,7 @@ class MainWindow(QWidget):
         box = QMessageBox(self)
         box.setWindowTitle(title)
         box.setText(text)
-        box.setStyleSheet(STYLE)
+        box.setStyleSheet(theme.style(STYLE))
         box.exec()
 
     # ---- email
@@ -379,15 +493,27 @@ class MainWindow(QWidget):
         doc.print_(printer)
 
     # ---- persistence
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_key_width_set", False):
+            # Keep the Secret Key box one width for every letter pair, so the panes don't jiggle while the ring moves.
+            self._key_width_set = True
+            fm = self.key_label.fontMetrics()
+            widest = max(fm.horizontalAdvance(f"Secret Key: {c} → {c}") for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+            self.key_label.setMinimumWidth(widest + 16)
+            self.setMinimumWidth(max(self.minimumWidth(), self.minimumSizeHint().width()))
+
     def closeEvent(self, e):
-        save_settings({**self.settings, "key": self.key(), "width": self.width(), "height": self.height()})
+        save_settings({**self.settings, "note_html": self.note.html(), "key": self.key(), "width": self.width(), "height": self.height()})
         super().closeEvent(e)
 
 
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("TAG Cypher")
-    app.setStyleSheet(STYLE)
+    theme.set_theme(load_settings().get("theme_color", theme.DEFAULT_THEME))
+    ring_widget.apply_theme()
+    app.setStyleSheet(theme.style(STYLE))
     w = MainWindow()
     w.show()
     sys.exit(app.exec())

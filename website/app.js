@@ -80,6 +80,7 @@
   function setInfUI(on) { var b = $('infBtn'); b.setAttribute('aria-pressed', String(on)); }
   function haltInfinite() { if (infOn) { infOn = false; cancelAnimationFrame(infId); setInfUI(false); } }
   function stopAll() { haltInfinite(); tweens.forEach(function (t) { t.cancel(); }); tweens = []; }
+  function isMoving() { return dragging || spinning || infOn || tweens.length > 0; }   // the logo only shows when the wheel has stopped
   function endSpin() { if (spinning) { spinning = false; sfx.spin.loop = false; stopSpinSound(); } }
 
   function setKey(k) { if (k !== curKey) { curKey = k; refreshText(); } }
@@ -206,9 +207,60 @@
 
   /* ------------------------------------------------------------------ drawing */
   var canvas = $('ring'), ctx = canvas.getContext('2d');
-  var PURPLE = '#b44cff', PURPLE_DIM = '#8a3fc4', BLACK = '#0b0910', BLACK_INNER = '#15111d';
+  /* ---- colour helpers and Theme Color (re-tints every --t-rrggbb token and the ring) ---- */
+  function hexRgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.replace(/(.)/g, '$1$1'); var n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function rgbHex(r, g, b) { return '#' + [r, g, b].map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(''); }
+  function rgbHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+  function hslRgb(h, s, l) {
+    function f(p, q, t) { t = mod(t, 1); return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }
+    if (!s) return [l * 255, l * 255, l * 255];
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255];
+  }
+  function rgbHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d) { h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+    return [h, mx ? d / mx : 0, mx];
+  }
+  function hsvRgb(h, s, v) {
+    var i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    var rgb = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][mod(i, 6)];
+    return [rgb[0] * 255, rgb[1] * 255, rgb[2] * 255];
+  }
+  var THEME_REF = '#b44cff', tDh = 0, tSat = 1, themeHex = THEME_REF;
+  function T(hex, alpha) {                       // a colour from the original palette, re-tinted for the current theme
+    var c = hexRgb(hex), hsl = rgbHsl(c[0], c[1], c[2]);
+    var rgb = hslRgb(mod(hsl[0] + tDh, 1), Math.max(0, Math.min(1, hsl[1] * tSat)), hsl[2]);
+    return alpha === undefined ? rgbHex(rgb[0], rgb[1], rgb[2]) : 'rgba(' + rgb.map(Math.round).join(',') + ',' + alpha + ')';
+  }
+  var PURPLE, PURPLE_DIM, BLACK, BLACK_INNER;
+  var THEME_HEXES = getComputedStyle(document.documentElement).getPropertyValue('--theme-hexes').replace(/["']/g, '').trim().split(/\s+/).filter(Boolean);
+  function applyTheme(hex, noSave) {
+    var c = hexRgb(hex), r = hexRgb(THEME_REF), ch = rgbHsl(c[0], c[1], c[2]), rh = rgbHsl(r[0], r[1], r[2]);
+    tDh = ch[1] === 0 ? 0 : mod(ch[0] - rh[0], 1);       // grey has no hue: keep the hue, drop the saturation
+    tSat = rh[1] ? Math.min(1, ch[1] / rh[1]) : 1;
+    themeHex = hex;
+    THEME_HEXES.forEach(function (h) { document.documentElement.style.setProperty('--t-' + h, T('#' + h)); });
+    PURPLE = T('#b44cff'); PURPLE_DIM = T('#8a3fc4'); BLACK = T('#0b0910'); BLACK_INNER = T('#15111d');
+    if (!noSave) save({ theme: hex });
+    changed();
+  }
+  PURPLE = T('#b44cff'); PURPLE_DIM = T('#8a3fc4'); BLACK = T('#0b0910'); BLACK_INNER = T('#15111d');
   var FONT = '"Arial Black", "Segoe UI Black", Arial, Helvetica, sans-serif';
   var drawQueued = false;
+  var logo = new Image();                      // hub logo (shown when the key reads C -> F)
+  logo.onload = function () { changed(); };
+  logo.src = 'art/bg/tagteam.jpg';
 
   function changed() { if (!drawQueued) { drawQueued = true; requestAnimationFrame(draw); } updateKeyLabel(); }
 
@@ -240,16 +292,27 @@
     drawLetters(R * 0.58, R * 0.105);
     ctx.restore();
     circle(R * 0.44, BLACK);                            // hub
-    ctx.fillStyle = PURPLE; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '900 ' + Math.round(R * 0.16) + 'px ' + FONT;
-    ctx.fillText('TAG', 0, -R * 0.09); ctx.fillText('CYPHER', 0, R * 0.09);
+    var lt = letters();
+    if (lt[0] === 'C' && lt[1] === 'F' && !isMoving() && logo.complete && logo.naturalWidth) {
+      // when the Secret Key reads C -> F the hub shows the logo, masked to the circle
+      var inner = R * 0.44 - ctx.lineWidth / 2, side = R * 0.88 * 0.86;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 0, inner, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#fff'; ctx.fillRect(-R * 0.44, -R * 0.44, R * 0.88, R * 0.88);
+      ctx.drawImage(logo, -side / 2, -side / 2, side, side);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = PURPLE; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '900 ' + Math.round(R * 0.16) + 'px ' + FONT;
+      ctx.fillText('TAG', 0, -R * 0.09); ctx.fillText('CYPHER', 0, R * 0.09);
+    }
     ctx.save();                                         // outer letters
     ctx.rotate(TURN * q * STEP * Math.PI / 180);
     drawLetters(R * 0.86, R * 0.15);
     ctx.restore();
 
     var g = ctx.createRadialGradient(0, -R * 1.03, 0, 0, -R * 1.03, R * 0.12);   // marker glow + triangle
-    g.addColorStop(0, 'rgba(180,76,255,.55)'); g.addColorStop(1, 'rgba(180,76,255,0)');
+    g.addColorStop(0, T('#b44cff', 0.55)); g.addColorStop(1, T('#b44cff', 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -R * 1.03, R * 0.12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.strokeStyle = PURPLE; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(-R * 0.045, -R * 1.075); ctx.lineTo(R * 0.045, -R * 1.075); ctx.lineTo(0, -R * 0.985); ctx.closePath();
@@ -353,6 +416,11 @@
       setTimeout(function () { b.classList.remove('done'); b.title = 'Copy the Secret Key'; }, 1500);
     });
   });
+  $('copyAll').addEventListener('click', function () {
+    var code = cracking ? input.value : output.value;
+    if (!code.trim()) { toast('Type a message first, then press Copy Key & Code.'); input.focus(); return; }
+    copyText(code + '\n\n' + keyLine());
+  });
   $('copyOut').addEventListener('click', function () { copyText(output.value); });
   $('clearIn').addEventListener('click', function () { input.value = ''; refreshText(); input.focus(); });
   $('clearOut').addEventListener('click', function () { output.value = ''; });   // refills on the next change
@@ -368,9 +436,13 @@
     } else toast('Click in the box and press Ctrl+V to paste.');
   });
 
+  var SPK_ON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" fill="currentColor"></path><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"></path></svg>';
+  var SPK_OFF = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" fill="currentColor"></path><path d="M17 9.5l5 5M22 9.5l-5 5"></path></svg>';
   function setMuted(m) {
     muted = m; save({ muted: m });
-    $('muteBtn').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
+    $('muteBtn').innerHTML = m ? SPK_OFF : SPK_ON;
+    $('muteBtn').title = m ? 'Sound is off (click to turn on)' : 'Sound is on (click to mute)';
+    $('muteBtn').setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
     $('muteBtn').setAttribute('aria-pressed', String(m));
     if (m) stopSpinSound();
   }
@@ -389,6 +461,59 @@
   fontSel.value = settings.font && FONTS.indexOf(settings.font) >= 0 ? settings.font : 'Georgia';
   $('sizeIn').value = settings.size || 36;
   $('colorIn').value = settings.color || '#3b1f0a';
+  $('colorDot').style.setProperty('--dot', $('colorIn').value);
+
+  /* ---- backgrounds (the list comes from art/backgrounds.js, which build_exe.bat regenerates from the art folder) ---- */
+  var BGS = window.TAG_BACKGROUNDS || [], bgIndex = 0, bgList = $('bgList');
+  function bgSet(i, noSave) {
+    if (!BGS.length) return;
+    bgIndex = mod(i, BGS.length);
+    var b = BGS[bgIndex], page = $('page');
+    $('pageImg').src = b.file;
+    sizePage(b);
+    $('bgCurImg').src = b.thumb; $('bgCurName').textContent = b.name;
+    Array.prototype.forEach.call(bgList.children, function (li, k) { li.setAttribute('aria-selected', String(k === bgIndex)); });
+    if (!noSave) save({ bg: b.id });
+    if (!$('preview').hidden) applyPreview();
+  }
+  var landscape = !!settings.landscape;
+  function sizePage(b) {
+    var page = $('page');
+    page.classList.toggle('landscape', landscape);
+    page.style.setProperty('--arp', String(b.w / b.h));                       // the picture's own (portrait) proportions
+    page.style.setProperty('--ar', landscape ? b.h + ' / ' + b.w : b.w + ' / ' + b.h);
+    page.style.setProperty('--arn', String(landscape ? b.h / b.w : b.w / b.h));
+    page.style.setProperty('--u', String(landscape ? 612 * b.h / b.w : 612));  // short side of the page = 612 units
+  }
+  function setOrientation(l, noSave) {
+    landscape = l;
+    $('portraitBtn').setAttribute('aria-pressed', String(!l));
+    $('landscapeBtn').setAttribute('aria-pressed', String(l));
+    if (BGS.length) sizePage(BGS[bgIndex]);
+    if (!noSave) save({ landscape: l });
+    if (!$('preview').hidden) applyPreview();
+  }
+  $('portraitBtn').addEventListener('click', function () { setOrientation(false); });
+  $('landscapeBtn').addEventListener('click', function () { setOrientation(true); });
+  function bgClose() { bgList.hidden = true; $('bgBtn').setAttribute('aria-expanded', 'false'); }
+  if (!BGS.length) $('bgRow').hidden = true;
+  BGS.forEach(function (b, k) {
+    var li = document.createElement('li'), im = document.createElement('img'), sp = document.createElement('span');
+    li.setAttribute('role', 'option'); im.src = b.thumb; im.alt = ''; sp.textContent = b.name;
+    li.appendChild(im); li.appendChild(sp);
+    li.addEventListener('click', function () { bgSet(k); bgClose(); });
+    bgList.appendChild(li);
+  });
+  $('bgBtn').addEventListener('click', function () {
+    var open = bgList.hidden; bgList.hidden = !open; this.setAttribute('aria-expanded', String(open));
+    if (open && bgList.children[bgIndex]) bgList.children[bgIndex].scrollIntoView({ block: 'nearest' });
+  });
+  $('bgUp').addEventListener('click', function () { bgSet(bgIndex - 1); });
+  $('bgDown').addEventListener('click', function () { bgSet(bgIndex + 1); });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.bgpick')) bgClose(); });
+  var savedBg = BGS.findIndex(function (b) { return b.id === settings.bg; });
+  bgSet(savedBg >= 0 ? savedBg : 0, true);
+  setOrientation(landscape, true);
 
   function applyPreview() {
     var size = Math.min(120, Math.max(10, parseInt($('sizeIn').value, 10) || 36));
@@ -405,7 +530,7 @@
   function openPreview() {
     var code = cracking ? input.value : output.value;
     if (!code.trim()) { toast('Type a message first, then press Preview.'); input.focus(); return; }
-    $('pageCode').textContent = code; $('pageKey').textContent = keyLine();
+    $('pageCode').textContent = code; $('pageKey').textContent = keyLine().replace(' (', String.fromCharCode(10) + '(');
     $('preview').hidden = false;
     applyPreview();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyPreview);
@@ -418,8 +543,18 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('preview').hidden) closePreview(); });
   fontSel.addEventListener('change', applyPreview);
   $('sizeIn').addEventListener('input', applyPreview);
-  $('colorIn').addEventListener('input', applyPreview);
-  $('printBtn').addEventListener('click', function () { applyPreview(); window.print(); });
+  $('colorBtn').addEventListener('click', function () {
+    pickColor('Letter color', $('colorIn').value, function (hex) {
+      $('colorIn').value = hex; $('colorDot').style.setProperty('--dot', hex); applyPreview();
+    });
+  });
+  $('printBtn').addEventListener('click', function () {
+    applyPreview();
+    var st = $('pageStyle');
+    if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
+    st.textContent = '@page { size: letter ' + (landscape ? 'landscape' : 'portrait') + '; margin: 0; }';
+    window.print();
+  });
 
   // Chrome / Edge can list the fonts installed on this computer (after asking permission).
   if (window.queryLocalFonts) {
@@ -436,7 +571,205 @@
     });
   }
 
+  /* ------------------------------------------------------------------ personal note box (a small word processor) */
+  (function () {
+    var note = $('note'), bar = $('rtbar'), fsel = $('rtFont'), saved = null, timer;
+    FONTS.forEach(function (f) {
+      var o = document.createElement('option'); o.value = f; o.textContent = f; o.style.fontFamily = '"' + f + '"'; fsel.appendChild(o);
+    });
+
+    // keep the selection when the user clicks a toolbar control, then put it back before applying a style
+    document.addEventListener('selectionchange', function () {
+      var s = window.getSelection();
+      if (s.rangeCount && note.contains(s.anchorNode)) { saved = s.getRangeAt(0).cloneRange(); syncBar(); }
+    });
+    function restore() {
+      note.focus();
+      if (saved) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(saved); }
+    }
+    function exec(cmd, val) { restore(); try { document.execCommand('styleWithCSS', false, true); } catch (e) {} document.execCommand(cmd, false, val); store(); syncBar(); }
+    function syncBar() {
+      Array.prototype.forEach.call(bar.querySelectorAll('button[data-cmd]'), function (b) {
+        var on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {}
+        b.classList.toggle('on', on);
+      });
+    }
+    function store() {
+      clearTimeout(timer);
+      timer = setTimeout(function () { save({ note: note.innerHTML }); }, 400);   // save() ignores storage errors (e.g. too many pictures)
+    }
+
+    bar.addEventListener('mousedown', function (e) { if (e.target.closest('button.rt')) e.preventDefault(); });
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-cmd]');
+      if (b) exec(b.dataset.cmd, null);
+    });
+    fsel.addEventListener('change', function () { exec('fontName', fsel.value); });
+    $('rtSize').addEventListener('change', function () { exec('fontSize', this.value); });
+    var textHex = '#d9b3ff', markHex = '#fff176';
+    $('rtColorBtn').addEventListener('click', function () {
+      pickColor('Text color', textHex, function (hex) { textHex = hex; $('swText').style.setProperty('--c', hex); exec('foreColor', hex); });
+    });
+    $('rtMarkBtn').addEventListener('click', function () {
+      pickColor('Highlight color', markHex, function (hex) { markHex = hex; $('swMark').style.setProperty('--c', hex); exec('hiliteColor', hex); });
+    });
+    $('swText').style.setProperty('--c', textHex);
+    $('swMark').style.setProperty('--c', markHex);
+
+    // pictures: shrink to a sensible size and embed in the message
+    $('rtPic').addEventListener('click', function () { $('rtFile').click(); });
+    $('rtFile').addEventListener('change', function () {
+      var f = this.files && this.files[0], inp = this; if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () {
+        var im = new Image();
+        im.onload = function () {
+          var w = Math.min(400, im.naturalWidth), h = Math.round(im.naturalHeight * w / im.naturalWidth);
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+          exec('insertImage', cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.85));
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(f); inp.value = '';
+    });
+
+    // paste as plain text (keeps the box tidy); typing and the toolbar do the styling
+    note.addEventListener('paste', function (e) {
+      var cd = e.clipboardData || window.clipboardData; if (!cd) return;
+      e.preventDefault(); document.execCommand('insertText', false, cd.getData('text/plain'));
+    });
+    note.addEventListener('input', store);
+    note.addEventListener('keyup', syncBar);
+    note.addEventListener('mouseup', syncBar);
+
+    $('clearNote').addEventListener('click', function () { note.innerHTML = ''; save({ note: '' }); note.focus(); });
+    $('copyNote').addEventListener('click', function () {
+      var html = note.innerHTML, text = note.innerText;
+      if (!text.trim() && !note.querySelector('img')) { toast('Type a note first.'); return; }
+      if (navigator.clipboard && window.ClipboardItem) {
+        navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' })
+        })]).then(function () { toast('Copied!'); }, function () { copyText(text); });
+      } else copyText(text);
+    });
+
+    // load the last message (our own saved content; scripts and event handlers are removed to be safe)
+    if (settings.note) {
+      var tpl = document.createElement('template'); tpl.innerHTML = settings.note;
+      Array.prototype.forEach.call(tpl.content.querySelectorAll('script,iframe,object,embed,link,style'), function (n) { n.remove(); });
+      Array.prototype.forEach.call(tpl.content.querySelectorAll('*'), function (n) {
+        Array.prototype.slice.call(n.attributes).forEach(function (a) { if (/^on/i.test(a.name)) n.removeAttribute(a.name); });
+      });
+      note.innerHTML = '';
+      note.appendChild(tpl.content);
+    }
+  })();
+
+  /* ------------------------------------------------------------------ Theme Color button */
+  $('themeBtn').addEventListener('click', function () {
+    pickColor('Theme Color', themeHex, function (hex) { applyTheme(hex); });
+  });
+
+  /* ------------------------------------------------------------------ colour picker window (like the Windows app's) */
+  var cd = { h: 0, s: 1, v: 1, onOk: null }, specCtx = $('cdSpec').getContext('2d');
+  var BASIC = (function () {
+    var out = [], hues = [0, 30, 55, 125, 180, 220, 275, 320], lights = [0.82, 0.68, 0.5, 0.36, 0.22];
+    lights.forEach(function (l) { hues.forEach(function (h) { var rgb = hslRgb(h / 360, 0.85, l); out.push(rgbHex(rgb[0], rgb[1], rgb[2])); }); });
+    for (var i = 0; i < 8; i++) { var g = Math.round(i * 255 / 7); out.push(rgbHex(g, g, g)); }
+    return out;
+  })();
+  function cdRgb() { var c = hsvRgb(cd.h, cd.s, cd.v); return [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])]; }
+  function cdHex() { var c = cdRgb(); return rgbHex(c[0], c[1], c[2]); }
+  function drawSpectrum() {
+    var w = 220, h = 170, img = specCtx.createImageData(w, h), d = img.data;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var c = hsvRgb(x / w, 1 - y / (h - 1), cd.v), i = (y * w + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+    specCtx.putImageData(img, 0, 0);
+    var px = cd.h * w, py = (1 - cd.s) * (h - 1);
+    specCtx.strokeStyle = '#000'; specCtx.lineWidth = 3; specCtx.beginPath(); specCtx.arc(px, py, 7, 0, 7); specCtx.stroke();
+    specCtx.strokeStyle = '#fff'; specCtx.lineWidth = 1.5; specCtx.beginPath(); specCtx.arc(px, py, 7, 0, 7); specCtx.stroke();
+  }
+  function cdRefresh(skipFields) {
+    var c = cdRgb(), hex = cdHex();
+    $('cdSwatch').style.background = hex;
+    drawSpectrum();
+    if (!skipFields) {
+      $('cdH').value = Math.round(cd.h * 359); $('cdS').value = Math.round(cd.s * 100); $('cdV').value = Math.round(cd.v * 100);
+      $('cdR').value = c[0]; $('cdG').value = c[1]; $('cdB').value = c[2]; $('cdHex').value = hex;
+    }
+    $('cdVal').value = Math.round(cd.v * 100);
+    Array.prototype.forEach.call(document.querySelectorAll('#colorDlg .cdgrid button'), function (b) { b.classList.toggle('sel', b.dataset.hex === hex); });
+  }
+  function cdSet(hex) {
+    var c = hexRgb(hex), hsv = rgbHsv(c[0], c[1], c[2]);
+    if (hsv[1] && hsv[2]) cd.h = hsv[0];       // grey / black have no hue: keep the old one
+    cd.s = hsv[1]; cd.v = hsv[2];
+    cdRefresh();
+  }
+  function customColors() { try { return JSON.parse(localStorage.getItem('tagcypher-custom') || '[]'); } catch (e) { return []; } }
+  function renderGrids() {
+    function fill(id, list, slots) {
+      var g = $(id); g.innerHTML = '';
+      for (var i = 0; i < slots; i++) {
+        var b = document.createElement('button'); b.type = 'button';
+        if (list[i]) { b.dataset.hex = list[i]; b.style.setProperty('--c', list[i]); b.title = list[i]; b.addEventListener('click', function () { cdSet(this.dataset.hex); }); }
+        else { b.className = 'empty'; b.disabled = true; }
+        g.appendChild(b);
+      }
+    }
+    fill('cdBasic', BASIC, 48); fill('cdCustom', customColors(), 16);
+  }
+  function pickColor(title, hex, onOk) {
+    $('cdTitle').textContent = title; cd.onOk = onOk;
+    renderGrids(); cdSet(hex || '#ffffff');
+    $('colorDlg').hidden = false; $('cdOk').focus();
+  }
+  function cdClose() { $('colorDlg').hidden = true; cd.onOk = null; }
+  $('cdOk').addEventListener('click', function () { var cb = cd.onOk, hex = cdHex(); cdClose(); if (cb) cb(hex); });
+  $('cdCancel').addEventListener('click', cdClose);
+  $('colorDlg').addEventListener('click', function (e) { if (e.target === this) cdClose(); });
+  document.addEventListener('keydown', function (e) { if (!$('colorDlg').hidden && e.key === 'Escape') { e.stopPropagation(); cdClose(); } }, true);
+  var specDrag = false;
+  function specPick(e) {
+    var r = $('cdSpec').getBoundingClientRect();
+    cd.h = Math.max(0, Math.min(0.9999, (e.clientX - r.left) / r.width)); cd.s = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+    cdRefresh();
+  }
+  $('cdSpec').addEventListener('pointerdown', function (e) { specDrag = true; this.setPointerCapture(e.pointerId); specPick(e); });
+  $('cdSpec').addEventListener('pointermove', function (e) { if (specDrag) specPick(e); });
+  $('cdSpec').addEventListener('pointerup', function () { specDrag = false; });
+  $('cdVal').addEventListener('input', function () { cd.v = this.value / 100; cdRefresh(); });
+  ['cdH', 'cdS', 'cdV'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      cd.h = Math.max(0, Math.min(359, +$('cdH').value || 0)) / 359 * 0.9999;
+      cd.s = Math.max(0, Math.min(100, +$('cdS').value || 0)) / 100;
+      cd.v = Math.max(0, Math.min(100, +$('cdV').value || 0)) / 100;
+      cdRefresh(true);
+    });
+  });
+  ['cdR', 'cdG', 'cdB'].forEach(function (id) {
+    $(id).addEventListener('input', function () { cdSet(rgbHex(+$('cdR').value || 0, +$('cdG').value || 0, +$('cdB').value || 0)); });
+  });
+  $('cdHex').addEventListener('input', function () {
+    var v = this.value.trim();
+    if (/^#?[0-9a-fA-F]{6}$/.test(v)) cdSet(v.charAt(0) === '#' ? v : '#' + v);
+  });
+  $('cdAdd').addEventListener('click', function () {
+    var hex = cdHex(), list = customColors().filter(function (h) { return h !== hex; }); list.unshift(hex);
+    try { localStorage.setItem('tagcypher-custom', JSON.stringify(list.slice(0, 16))); } catch (e) {}
+    renderGrids(); cdRefresh();
+  });
+  if (window.EyeDropper) {                     // Chrome / Edge: pick any colour from the screen
+    $('cdEye').hidden = false;
+    $('cdEye').addEventListener('click', function () {
+      new window.EyeDropper().open().then(function (r) { cdSet(r.sRGBHex); }, function () {});
+    });
+  }
+
   /* ------------------------------------------------------------------ start */
+  applyTheme(settings.theme || THEME_REF, true);
   if (typeof settings.key === 'number') { p = mod(settings.key); }
   window.addEventListener('pagehide', function () { save({ key: rel() }); });
   setKey(rel());

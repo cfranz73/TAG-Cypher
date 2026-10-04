@@ -11,9 +11,17 @@
 <body>
 <main class="app">
   <section class="pane left">
+    <div class="toprow">
     <div class="modes" role="group" aria-label="Mode">
-      <button id="modeMake" class="mode on" title="Turn your message into a secret code">Make Secret Code</button>
-      <button id="modeCrack" class="mode" title="Paste a secret code to read the message">Crack Secret Code</button>
+      <button id="modeMake" class="mode on" title="Turn your message into a secret code">Encrypt</button>
+      <button id="modeCrack" class="mode" title="Paste a secret code to read the message">Decrypt</button>
+    </div>
+    <div class="actions">
+      <button id="previewBtn" class="act" title="See your Secret Code on old paper, pick a font and color, and print it">Preview</button>
+      <button id="muteBtn" class="act icon" title="Sound is on (click to mute)" aria-label="Sound on" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" fill="currentColor"></path><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"></path></svg></button>
+      <button id="themeBtn" class="act" title="Change the main color of the whole page">Theme</button>
+      <button id="copyAll" class="act wide" title="Copy the secret code and the Secret Key together, ready to paste into a message">Copy Key &amp; Code</button>
+    </div>
     </div>
 
     <div class="box">
@@ -21,7 +29,7 @@
         <h2 id="inLabel">Your Message</h2>
         <button class="small" id="clearIn" title="Erase just this box">Clear</button>
         <button class="small" id="pasteIn" title="Paste text you copied (like a secret code from a friend)">Paste</button>
-        <button class="small" id="copyIn" title="Copy this text so you can paste it somewhere">Copy</button>
+        <button class="small copyicon" id="copyIn" title="Copy this text so you can paste it somewhere" aria-label="Copy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg></button>
       </div>
       <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Type your message here…"></textarea>
     </div>
@@ -30,14 +38,40 @@
       <div class="boxhead">
         <h2 id="outLabel">Secret Code</h2>
         <button class="small" id="clearOut" title="Erase just this box">Clear</button>
-        <button class="small" id="copyOut" title="Copy this text so you can paste it somewhere">Copy</button>
+        <button class="small copyicon" id="copyOut" title="Copy this text so you can paste it somewhere" aria-label="Copy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg></button>
       </div>
       <textarea id="output" readonly spellcheck="false"></textarea>
     </div>
 
-    <div class="actions">
-      <button id="previewBtn" title="See your Secret Code on old paper, pick a font and color, and print it">Preview</button>
-      <button id="muteBtn" class="small" title="Turn sounds on or off" aria-pressed="false">🔊 Sound on</button>
+    <div class="box">
+      <div class="boxhead">
+        <h2>Personal Note</h2>
+        <button class="small" id="clearNote" title="Erase just this box">Clear</button>
+        <button class="small copyicon" id="copyNote" title="Copy this message with its fonts and colors" aria-label="Copy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg></button>
+      </div>
+      <div class="rtbar" id="rtbar" role="toolbar" aria-label="Text formatting">
+        <select id="rtFont" title="Font" aria-label="Font"></select>
+        <select id="rtSize" title="Size" aria-label="Size">
+          <option value="1">Tiny</option><option value="2">Small</option><option value="3" selected>Normal</option>
+          <option value="4">Large</option><option value="5">Big</option><option value="6">Huge</option><option value="7">Giant</option>
+        </select>
+        <button type="button" class="rt" data-cmd="bold" title="Bold" aria-label="Bold"><b>B</b></button>
+        <button type="button" class="rt" data-cmd="italic" title="Italic" aria-label="Italic"><i>I</i></button>
+        <button type="button" class="rt" data-cmd="underline" title="Underline" aria-label="Underline"><u>U</u></button>
+        <button type="button" class="rt" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+        <button type="button" class="rtcolor" id="rtColorBtn" title="Text color" aria-label="Text color"><span class="sw" id="swText">A</span></button>
+        <button type="button" class="rtcolor" id="rtMarkBtn" title="Highlight color" aria-label="Highlight color"><span class="sw" id="swMark">ab</span></button>
+        <button type="button" class="rt" data-cmd="justifyLeft" title="Align left" aria-label="Align left">
+          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 10h12M3 15h18M3 20h12"></path></svg></button>
+        <button type="button" class="rt" data-cmd="justifyCenter" title="Center" aria-label="Center">
+          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M6 10h12M3 15h18M6 20h12"></path></svg></button>
+        <button type="button" class="rt" data-cmd="justifyRight" title="Align right" aria-label="Align right">
+          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M9 10h12M3 15h18M9 20h12"></path></svg></button>
+        <button type="button" class="rt" id="rtPic" title="Add a picture" aria-label="Add a picture">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"></rect><circle cx="8" cy="9.5" r="1.6" fill="currentColor"></circle><path d="M4 18l5-5 4 4 3-3 4 4"></path></svg></button>
+        <input type="file" id="rtFile" accept="image/*" hidden>
+      </div>
+      <div id="note" class="rtbox" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Personal note" spellcheck="false" data-placeholder="Hello my friend, here is where you can type a note."></div>
     </div>
     <p id="toast" class="toast" role="status" aria-live="polite"></p>
   </section>
@@ -69,13 +103,24 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Preview">
     <div class="controls">
       <label>Font <select id="fontSel"></select></label>
-      <button class="small" id="localFonts" hidden title="Use the fonts installed on this computer (your browser will ask permission)">My computer's fonts</button>
+      <button class="small" id="localFonts" hidden title="Use the fonts installed on this computer (your browser will ask permission)">PC Fonts</button>
       <label>Size <input id="sizeIn" type="number" min="10" max="120" value="36"></label>
-      <label>Color <input id="colorIn" type="color" value="#3b1f0a"></label>
+      <button type="button" id="colorBtn" class="colorbtn" title="Pick the color of the letters"><span class="dot" id="colorDot"></span>Color</button><input id="colorIn" type="hidden" value="#3b1f0a">
+      <div class="bgrow" id="bgRow">
+        <span class="bglabel">Background</span>
+        <div class="bgpick">
+          <button type="button" id="bgBtn" class="bgcur" aria-haspopup="listbox" aria-expanded="false" title="Pick a background picture">
+            <img id="bgCurImg" alt=""><span id="bgCurName"></span><span aria-hidden="true">▾</span>
+          </button>
+          <ul id="bgList" class="bglist" role="listbox" hidden></ul>
+        </div>
+        <button type="button" class="small" id="bgUp" title="Previous background" aria-label="Previous background">▲</button>
+        <button type="button" class="small" id="bgDown" title="Next background" aria-label="Next background">▼</button>
+      </div>
     </div>
     <div class="stage">
       <div class="page" id="page">
-        <img src="art/parchment.jpg" alt="" class="parchment">
+        <img id="pageImg" src="" alt="" class="parchment">
         <div class="text" id="pageText">
           <div class="code" id="pageCode"></div>
           <div class="keyline" id="pageKey"></div>
@@ -83,12 +128,56 @@
       </div>
     </div>
     <div class="controls bottom">
-      <button id="printBtn" title="Print this page">Print</button>
-      <button class="small" id="closeBtn">Close</button>
+      <button class="iconsq" id="portraitBtn" title="Portrait (tall page)" aria-label="Portrait" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect></svg>
+      </button>
+      <button class="iconsq" id="landscapeBtn" title="Landscape (wide page)" aria-label="Landscape" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"></rect></svg>
+      </button>
+      <button class="w100" id="printBtn" title="Print this page">Print</button>
+      <button class="w100 dim" id="closeBtn">Close</button>
     </div>
   </div>
 </div>
 
+
+<div id="colorDlg" class="overlay cdlg" hidden>
+  <div class="dialog cd" role="dialog" aria-modal="true" aria-labelledby="cdTitle">
+    <h2 id="cdTitle">Pick a color</h2>
+    <div class="cdbody">
+      <div class="cdleft">
+        <div class="cdlabel">Basic colors</div>
+        <div id="cdBasic" class="cdgrid"></div>
+        <div class="cdlabel">Custom colors</div>
+        <div id="cdCustom" class="cdgrid"></div>
+        <div class="cdbtns">
+          <button type="button" class="small" id="cdAdd">Add to Custom Colors</button>
+          <button type="button" class="small" id="cdEye" hidden title="Click anywhere on your screen to copy its color">Pick Screen Color</button>
+        </div>
+      </div>
+      <div class="cdright">
+        <canvas id="cdSpec" width="220" height="170" aria-label="Color spectrum: hue across, saturation down"></canvas>
+        <input type="range" id="cdVal" min="0" max="100" value="100" aria-label="Brightness">
+        <div class="cdrow"><div id="cdSwatch" class="cdswatch"></div></div>
+        <div class="cdfields">
+          <label>Hue <input type="number" id="cdH" min="0" max="359"></label>
+          <label>Red <input type="number" id="cdR" min="0" max="255"></label>
+          <label>Sat <input type="number" id="cdS" min="0" max="100"></label>
+          <label>Green <input type="number" id="cdG" min="0" max="255"></label>
+          <label>Val <input type="number" id="cdV" min="0" max="100"></label>
+          <label>Blue <input type="number" id="cdB" min="0" max="255"></label>
+          <label class="hexl">HTML <input type="text" id="cdHex" maxlength="7" spellcheck="false"></label>
+        </div>
+      </div>
+    </div>
+    <div class="controls bottom">
+      <button class="w100" id="cdOk">OK</button>
+      <button class="w100 dim" id="cdCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="art/backgrounds.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

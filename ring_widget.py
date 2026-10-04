@@ -8,9 +8,10 @@ import sys
 # Qt's FFmpeg backend hangs at the end of the spin MP3; Windows' own decoder is fine.
 os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
 
+import theme
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF, QRadialGradient
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -25,6 +26,21 @@ STEP = 360.0 / N
 CLOCKWISE_RAISES_KEY = False
 # -----------------------------------------------------------------------------
 TURN_SIGN = 1 if CLOCKWISE_RAISES_KEY else -1  # screen rotation sign per key step
+
+LOGO_PATH = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "art", "tagteamsoftware.png")
+LOGO_KEY = ("C", "F")   # when the Secret Key reads C -> F the hub shows the logo instead of "TAG CYPHER"
+LOGO_SCALE = 0.86       # logo width as a fraction of the hub diameter (the circle trims the square's corners)
+_logo = None
+
+
+def logo_pixmap() -> QPixmap:
+    global _logo
+    if _logo is None:
+        _logo = QPixmap(LOGO_PATH)
+        if not _logo.isNull():
+            _logo = _logo.scaledToWidth(512, Qt.SmoothTransformation)
+    return _logo
+
 
 SOUND_DIR = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "sounds")
 
@@ -81,20 +97,34 @@ def _snd() -> Sounds:
     return _sounds
 
 
+MUTED = False  # the Sound on/off button
+
+
+def set_muted(muted: bool):
+    global MUTED
+    MUTED = muted
+    if muted:
+        stop_sound()
+
+
 def play_click():
-    _snd().click()
+    if not MUTED:
+        _snd().click()
 
 
 def play_blink():
-    _snd().blink()
+    if not MUTED:
+        _snd().blink()
 
 
 def play_boing():
-    _snd().boing()
+    if not MUTED:
+        _snd().boing()
 
 
 def play_spin(loop: bool = False):
-    _snd().spin(loop)
+    if not MUTED:
+        _snd().spin(loop)
 
 
 def stop_sound():
@@ -105,6 +135,15 @@ PURPLE = QColor("#b44cff")
 PURPLE_DIM = QColor("#8a3fc4")
 BLACK = QColor("#0b0910")
 BLACK_INNER = QColor("#15111d")
+
+
+def apply_theme():
+    """Re-tint the ring to the current theme colour (see theme.py)."""
+    global PURPLE, PURPLE_DIM, BLACK, BLACK_INNER
+    PURPLE = theme.qcolor("#b44cff")
+    PURPLE_DIM = theme.qcolor("#8a3fc4")
+    BLACK = theme.qcolor("#0b0910")
+    BLACK_INNER = theme.qcolor("#15111d")
 SNAP_MS = 120
 SPIN_MS = 12000
 WINDUP_MS = 1000      # slow backwards wind-up at the start of a spin
@@ -186,7 +225,8 @@ class RingWidget(QWidget):
         p = QPainter(img)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
-        self._paint_ring(p, QRectF(0, 0, size, size), self._pos, with_glow=False, outer_deg=self._outer_deg())
+        self._paint_ring(p, QRectF(0, 0, size, size), self._pos, with_glow=False, outer_deg=self._outer_deg(),
+                         logo=self._show_logo())
         p.end()
         return img
 
@@ -200,6 +240,14 @@ class RingWidget(QWidget):
         o = int(round(-TURN_SIGN * self._q)) % N
         i = int(round(-TURN_SIGN * self._pos)) % N
         return ALPHABET[o], ALPHABET[i]
+
+    def _is_moving(self) -> bool:
+        return (self._dragging or self._spinning or self._inf or self._anim.state() != QVariantAnimation.Stopped
+                or self._qanim.state() != QVariantAnimation.Stopped or self._sanim.state() != QVariantAnimation.Stopped)
+
+    def _show_logo(self) -> bool:
+        """The logo replaces "TAG CYPHER" only when the key reads C -> F and the wheel has stopped."""
+        return self.letters() == LOGO_KEY and not self._is_moving()
 
     def _rel(self) -> int:
         """The Secret Key: how far the inner ring is turned relative to the outer ring."""
@@ -483,9 +531,9 @@ class RingWidget(QWidget):
         p.setRenderHint(QPainter.TextAntialiasing)
         c, R = self._geometry()
         self._paint_ring(p, QRectF(c.x() - R, c.y() - R, 2 * R, 2 * R), self._pos, with_glow=True,
-                         outer_deg=self._outer_deg())
+                         outer_deg=self._outer_deg(), logo=self._show_logo())
 
-    def _paint_ring(self, p: QPainter, rect: QRectF, pos: float, with_glow: bool, outer_deg: float = 0.0):
+    def _paint_ring(self, p: QPainter, rect: QRectF, pos: float, with_glow: bool, outer_deg: float = 0.0, logo: bool = False):
         full = rect.width() / 2
         R = full * 0.93
         p.save()
@@ -511,11 +559,25 @@ class RingWidget(QWidget):
         p.setPen(QPen(PURPLE_DIM, max(1.5, R * 0.012)))
         p.setBrush(BLACK)
         p.drawEllipse(QPointF(0, 0), r_hub, r_hub)
-        p.setPen(PURPLE)
-        f = QFont("Segoe UI", 10, QFont.Black)
-        f.setPixelSize(max(8, int(R * 0.16)))
-        p.setFont(f)
-        p.drawText(QRectF(-r_hub, -r_hub, 2 * r_hub, 2 * r_hub), Qt.AlignCenter, "TAG\nCYPHER")
+        pm = logo_pixmap() if logo else None
+        if pm is not None and not pm.isNull():
+            # logo masked to the hub circle (white picture background, clean edge)
+            inner = r_hub - max(1.5, R * 0.012) / 2
+            clip = QPainterPath()
+            clip.addEllipse(QPointF(0, 0), inner, inner)
+            p.save()
+            p.setClipPath(clip)
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.fillRect(QRectF(-r_hub, -r_hub, 2 * r_hub, 2 * r_hub), QColor("#ffffff"))
+            side = 2 * r_hub * LOGO_SCALE
+            p.drawPixmap(QRectF(-side / 2, -side / 2, side, side), pm, QRectF(pm.rect()))
+            p.restore()
+        else:
+            p.setPen(PURPLE)
+            f = QFont("Segoe UI", 10, QFont.Black)
+            f.setPixelSize(max(8, int(R * 0.16)))
+            p.setFont(f)
+            p.drawText(QRectF(-r_hub, -r_hub, 2 * r_hub, 2 * r_hub), Qt.AlignCenter, "TAG\nCYPHER")
 
         # outer letters (fixed, ~30% bigger than the inner ones)
         p.save()
@@ -527,8 +589,8 @@ class RingWidget(QWidget):
         p.setPen(Qt.NoPen)
         if with_glow:
             g = QRadialGradient(QPointF(0, -R * 1.03), R * 0.12)
-            g.setColorAt(0, QColor(180, 76, 255, 140))
-            g.setColorAt(1, QColor(180, 76, 255, 0))
+            g.setColorAt(0, theme.qcolor("#b44cff", 0.55))
+            g.setColorAt(1, theme.qcolor("#b44cff", 0.0))
             p.setBrush(g)
             p.drawEllipse(QPointF(0, -R * 1.03), R * 0.12, R * 0.12)
         p.setBrush(QColor("#ffffff"))
