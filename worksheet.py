@@ -6,7 +6,7 @@ Layout maths lives in print_layout.py (pure, mirrored by website/print_layout.js
 from PySide6.QtCore import QMarginsF, QRectF, Qt
 from PySide6.QtGui import (
     QAbstractTextDocumentLayout, QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter,
-    QPainterPath, QPalette, QPen, QTextCursor, QTextDocument, QTextOption,
+    QLinearGradient, QPainterPath, QPalette, QPen, QTextCursor, QTextDocument, QTextOption,
 )
 from PySide6.QtPrintSupport import QPrinter
 
@@ -20,6 +20,28 @@ KEY_FONT = "Comic Sans MS"   # the Secret Key line is always Comic Sans
 # with the widget's own default text colour, which is light on our dark theme. Width 2 forces the colour to be recorded.
 TEXT_WIDTH = 2
 PX_MM = 25.4 / 96.0          # one pixel of a QTextDocument, in millimetres (at 100 %)
+NOTE_PAD_MM = 3.0            # solid white this far around the note's text (at 100 %) ...
+NOTE_FADE_MM = 6.0           # ... then it fades out over this much more, so the note is easy to read on any background
+NOTE_BACKDROP_ALPHA = 0.9
+
+
+def backdrop_image(w_mm: float, h_mm: float, fade_mm: float, ppm: float = 10.0) -> QImage:
+    """A white rectangle whose edges fade out smoothly to nothing (w_mm x h_mm is the whole picture, fade included)."""
+    iw, ih = max(2, int(w_mm * ppm)), max(2, int(h_mm * ppm))
+    img = QImage(iw, ih, QImage.Format_ARGB32_Premultiplied)
+    img.fill(QColor(255, 255, 255))
+    p = QPainter(img)
+    p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+    for horizontal in (True, False):
+        size = iw if horizontal else ih
+        f = min(0.5, fade_mm * ppm / size)
+        g = QLinearGradient(0, 0, size if horizontal else 0, 0 if horizontal else size)
+        for t, a in ((0.0, 0), (0.25, 0.16), (0.5, 0.5), (0.75, 0.84), (1.0, 1.0)):   # a smooth (smoothstep) ramp
+            g.setColorAt(f * t, QColor(0, 0, 0, int(255 * a)))
+            g.setColorAt(1 - f * t, QColor(0, 0, 0, int(255 * a)))
+        p.fillRect(img.rect(), g)
+    p.end()
+    return img
 
 
 def note_document(source: QTextDocument, text_width_px: float) -> QTextDocument:
@@ -184,6 +206,15 @@ def paint_worksheet(printer: QPrinter, code: str, plain: str, key_line: str, par
                     painter.restore()
             y += h
         if note is not None and pi == n_pages - 1:       # bottom of the last page, centred, inside the margins
+            z = p["scale"] / 100.0
+            text_w = min(pw, note.idealWidth() * PX_MM * z)               # the widest line (the text is centred)
+            pad, fade = NOTE_PAD_MM * z, NOTE_FADE_MM * z
+            bw, bh = text_w + 2 * (pad + fade), note_h + 2 * (pad + fade)
+            painter.save()                                                # soft white backdrop behind the note
+            painter.setOpacity(NOTE_BACKDROP_ALPHA)
+            painter.drawImage(QRectF(_mm(p["left"] + (pw - bw) / 2), _mm(paper_h - p["bottom"] - note_h - pad - fade),
+                                     _mm(bw), _mm(bh)), backdrop_image(bw, bh, fade))
+            painter.restore()
             painter.save()
             painter.translate(_mm(p["left"]), _mm(paper_h - p["bottom"] - note_h))
             s2 = _mm(PX_MM * p["scale"] / 100.0)

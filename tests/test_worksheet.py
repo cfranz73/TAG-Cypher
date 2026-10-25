@@ -168,3 +168,31 @@ def test_note_gets_its_own_page_when_the_last_page_is_full(app, tmp_path):
     _, a = make_pdf(tmp_path, code, base)
     _, b = make_pdf(tmp_path, code, {**base, "include_note": True, "note_doc": note_doc("<p style='font-size:60pt'>Big note</p><p style='font-size:60pt'>Bigger note</p>")})
     assert b["pages"] >= a["pages"]
+
+
+def test_note_has_a_soft_white_backdrop_that_fades_out(app, tmp_path):
+    from PySide6.QtGui import QColor, QPixmap
+    red = QPixmap(200, 260)
+    red.fill(QColor("#c00000"))
+    note = note_doc("<p style='font-size:20pt'>Hello my friend!</p>")
+    pr = QPrinter(QPrinter.HighResolution)
+    pr.setOutputFormat(QPrinter.PdfFormat)
+    pdf = str(tmp_path / "fade.pdf")
+    pr.setOutputFileName(pdf)
+    worksheet.configure_printer(pr, "letter", False)
+    worksheet.paint_worksheet(pr, "AB", "", "Secret Key: A -> D (x)", {"bg": red, "include_note": True, "note_doc": note,
+                                                                         "color": "#000000", **M})
+    _, img = render(pdf, 0)
+    page_w, page_h = L.page_size("letter", False)
+    cx = img.width() // 2
+    y_in = int((page_h - 12.0 - 3.0) / 25.4 * DPI)        # just above the bottom margin: inside the note's own rows
+
+    def lightness(y_mm, x_mm):
+        c = img.pixelColor(int(x_mm / 25.4 * DPI), int(y_mm / 25.4 * DPI))
+        return c.green()                                   # red background has no green; white backdrop has plenty
+
+    centre_y = page_h - 12.0 - 6.0
+    assert lightness(centre_y, page_w / 2 + 25) > 200      # white right behind the note's area
+    assert lightness(centre_y - 4, page_w / 2 + 60) < 40   # far from the text: plain background
+    mid = [lightness(centre_y, page_w / 2 + d) for d in range(5, 70, 3)]
+    assert any(40 < g < 200 for g in mid), mid             # in between: a fade, not a hard edge

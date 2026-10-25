@@ -104,7 +104,7 @@ var TAGWorksheet = (function () {
     var headerH = hd.getBoundingClientRect().height / MM_PX;
     var noteH = 0, z = p.scale / 100;
     if (p.include_note) {                                   // the Personal Note: centred at the bottom of the last page
-      var pn = el('div', 'ws-note ws-probe-note'); pn.innerHTML = data.note; pn.style.cssText += ';zoom:' + z + ';width:' + mm(pw / z);
+      var pn = el('div', 'ws-note ws-probe-note'); pn.innerHTML = '<div class="ws-note-in">' + data.note + '</div>'; pn.style.cssText += ';zoom:' + z + ';width:' + mm(pw / z);
       probe.appendChild(pn);
       noteH = pn.getBoundingClientRect().height / MM_PX;
     }
@@ -139,7 +139,7 @@ var TAGWorksheet = (function () {
       page.appendChild(box);
       if (p.include_note && pi === lay.pages.length - 1) {
         var nt = el('div', 'ws-note', 'zoom:' + z + ';left:' + mm(p.left / z) + ';bottom:' + mm(p.bottom / z) + ';width:' + mm(pw / z));
-        nt.innerHTML = data.note;
+        nt.innerHTML = '<div class="ws-note-in">' + data.note + '</div>';
         page.appendChild(nt);
       }
       host.appendChild(page);
