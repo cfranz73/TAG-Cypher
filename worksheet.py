@@ -4,7 +4,9 @@ ONE paint function (paint_worksheet) draws the preview, the real print and the P
 Layout maths lives in print_layout.py (pure, mirrored by website/print_layout.js). The window is in preview.py.
 """
 from PySide6.QtCore import QMarginsF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPen
+from PySide6.QtGui import (
+    QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPainterPath, QPen,
+)
 from PySide6.QtPrintSupport import QPrinter
 
 import print_layout as L
@@ -89,6 +91,7 @@ def paint_worksheet(printer: QPrinter, code: str, plain: str, key_line: str, par
     code_font.setPixelSize(max(4, int(round(em * U))))
     bold_font = QFont(code_font)
     bold_font.setBold(True)
+    code_fm, bold_fm = QFontMetricsF(code_font), QFontMetricsF(bold_font)
     mark_font = QFont(code_font)
     mark_font.setPixelSize(max(4, int(round(em * 0.8 * U))))
     line_w = max(0.2, 0.3 * p["scale"] / 100.0)         # mm
@@ -130,7 +133,14 @@ def paint_worksheet(printer: QPrinter, code: str, plain: str, key_line: str, par
             for ci, (ch, has_line) in enumerate(L.cells(row["text"], bool(p["add_lines"]) and row["kind"] == "code")):
                 cx = x0 + ci * cell_w
                 if ch != " ":
-                    painter.drawText(QRectF(_mm(cx), _mm(y), _mm(cell_w), _mm(code_h)), int(Qt.AlignCenter), ch)
+                    # the letter is drawn as an exact outline, centred on its cell by the font's own advance, so every
+                    # letter has the same pitch at any resolution (no pixel rounding in the preview)
+                    fm = bold_fm if row["kind"] == "label" else code_fm
+                    path = QPainterPath()
+                    path.addText(0, 0, bold_font if row["kind"] == "label" else code_font, ch)
+                    gx = _mm(cx) + (_mm(cell_w) - fm.horizontalAdvance(ch)) / 2
+                    gy = _mm(y) + (_mm(code_h) - fm.height()) / 2 + fm.ascent()
+                    painter.fillPath(path.translated(gx, gy), ink)
                 if has_line:
                     ly = y + code_h + write_h
                     painter.save()

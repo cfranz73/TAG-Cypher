@@ -12,6 +12,7 @@ BASE_PT = 16.0                      # code font size at 100 %
 PT_MM = 0.352778                    # one point in mm
 CODE_ROW_EM = 1.25                  # height of the code row, in em
 WRITE_ROW_CAP = 1.6                 # height of the handwriting row, in capital heights (must be >= 1.3)
+CELL_PAD = 1.15                     # a cell is a little wider than the letter, so letters and answer lines have room
 ROW_GAP_EM = 0.3                    # breathing space under the answer line, so it clearly belongs to the row above
 EPS = 1e-9
 
@@ -65,7 +66,7 @@ def metrics(scale: float, width_ratio: float, cap_ratio: float, base_pt: float =
     code_h = em * CODE_ROW_EM
     write_h = max(cap * WRITE_ROW_CAP, cap * 1.3)
     gap_h = em * ROW_GAP_EM
-    return {"em": r4(em), "cell_w": r4(em * width_ratio), "cap_h": r4(cap), "code_h": r4(code_h),
+    return {"em": r4(em), "cell_w": r4(em * width_ratio * CELL_PAD), "cap_h": r4(cap), "code_h": r4(code_h),
             "write_h": r4(write_h), "gap_h": r4(gap_h), "pair_h": r4(code_h + write_h + gap_h)}
 
 
