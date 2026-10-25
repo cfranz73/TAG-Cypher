@@ -15,9 +15,9 @@ def read(*parts):
 
 def test_website_js_matches_vectors():
     qml = pytest.importorskip("PySide6.QtQml")
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtWidgets import QApplication   # the same kind of app object the other Qt tests use
 
-    app = QCoreApplication.instance() or QCoreApplication([])
+    app = QApplication.instance() or QApplication([])
     engine = qml.QJSEngine()
     for path in (("website", "cipher.js"), ("website", "print_layout.js"), ("tests", "js", "vector_runner.js")):
         res = engine.evaluate(read(*path), os.path.join(*path))

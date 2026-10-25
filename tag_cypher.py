@@ -7,9 +7,6 @@ from urllib.parse import quote
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-from PySide6.QtGui import QTextDocument
-from PySide6.QtCore import QSizeF
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QColorDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPlainTextEdit, QPushButton, QSplitter, QTextEdit, QToolButton, QToolTip, QVBoxLayout, QWidget,
@@ -18,7 +15,9 @@ from PySide6.QtWidgets import (
 from cipher import decrypt, encrypt
 from note_editor import NoteEditor
 from preview import PreviewDialog
+from worksheet import WorksheetDialog, mono_family
 import ring_widget
+import print_layout
 import theme
 from ring_widget import RingWidget
 
@@ -39,7 +38,7 @@ QFrame#keybox { background: #2a1646; border: 2px solid #b44cff; border-radius: 1
 QLabel#key { font-size: 24pt; font-weight: 800; color: #ffffff; background: transparent; border: none; padding: 8px 0; }
 QToolButton#copykey { background: transparent; border: none; border-radius: 8px; padding: 4px; }
 QToolButton#copykey:hover { background: #55308a; }
-QPlainTextEdit { background: #0b0910; color: #d9b3ff; border: 2px solid #8a3fc4;
+QPlainTextEdit { background: #0b0910; color: #d9b3ff; border: 2px solid #8a3fc4; font-family: Consolas, 'Courier New', monospace;
                  border-radius: 12px; padding: 8px; font-size: 16pt; font-weight: 600;
                  selection-background-color: #b44cff; selection-color: white; }
 QPlainTextEdit:focus { border-color: #d28bff; }
@@ -224,7 +223,9 @@ class MainWindow(QWidget):
         self.input = QPlainTextEdit()
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        self.input.setTabChangesFocus(True)
+        self.input.setTabChangesFocus(False)   # a typed Tab becomes 4 spaces (see _expand_tabs), like on paper
+        for box in (self.input, self.output):   # same monospace look as the printed worksheet; long lines scroll sideways
+            box.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.copy_in = copy_in = QPushButton()
         self.copy_out = copy_out = QPushButton()
         for b in (copy_in, copy_out):
@@ -242,17 +243,12 @@ class MainWindow(QWidget):
         copy_in.clicked.connect(lambda: self.copy(self.input.toPlainText()))
         copy_out.clicked.connect(lambda: self.copy(self.output.toPlainText()))
 
-        email = QPushButton("Email")
-        email.setToolTip("Send the secret code and key in an email")
         previewb = QPushButton("Preview")
         previewb.setToolTip("See your Secret Code on old paper, pick a font and color, and print it")
-        printb = QPushButton("Print")
-        printb.setToolTip("Print the secret code and key")
-        self.print_plain = QCheckBox("Include my Secret Code?")
-        self.print_plain.setToolTip("Also print the readable message on the page")
         previewb.clicked.connect(self.show_preview)
-        email.clicked.connect(self.send_email)
-        printb.clicked.connect(self.print_page)
+        worksheetb = QPushButton("Worksheet")
+        worksheetb.setToolTip("Print a worksheet with an answer line under every letter of the Secret Code")
+        worksheetb.clicked.connect(self.show_worksheet)
         self.mute_btn = QPushButton()
         self.mute_btn.setToolTip("Turn sounds on or off")
         self.mute_btn.setFocusPolicy(Qt.NoFocus)
@@ -264,9 +260,10 @@ class MainWindow(QWidget):
         theme_btn.setToolTip("Change the main color of the whole app")
         theme_btn.setFocusPolicy(Qt.NoFocus)
         theme_btn.clicked.connect(self.pick_theme)
-        for b in (previewb, self.mute_btn, theme_btn, copy_all):
+        for b in (previewb, worksheetb, self.mute_btn, theme_btn, copy_all):
             b.setObjectName("action")
         previewb.setFixedWidth(86)
+        worksheetb.setFixedWidth(100)
         self.mute_btn.setFixedWidth(48)
         self.mute_btn.setIconSize(QSize(24, 24))
         theme_btn.setFixedWidth(76)
@@ -276,6 +273,7 @@ class MainWindow(QWidget):
             b.setFixedWidth(88)
         modes.setSpacing(6)
         modes.addWidget(previewb)
+        modes.addWidget(worksheetb)
         modes.addWidget(self.mute_btn)
         modes.addWidget(theme_btn)
         modes.addWidget(copy_all)
@@ -402,7 +400,22 @@ class MainWindow(QWidget):
             self.input.setPlaceholderText("Type your message here…")
         self.refresh()
 
+    def _expand_tabs(self):
+        """A tab is always 4 spaces (same rule as print_layout.py / the website), so screen and paper agree."""
+        text = self.input.toPlainText()
+        if "	" not in text:
+            return
+        cur = self.input.textCursor()
+        pos = cur.position()
+        before = text[:pos].count("	")
+        self.input.blockSignals(True)
+        self.input.setPlainText(text.replace("	", " " * print_layout.TAB_WIDTH))
+        self.input.blockSignals(False)
+        cur.setPosition(pos + before * (print_layout.TAB_WIDTH - 1))
+        self.input.setTextCursor(cur)
+
     def refresh(self):
+        self._expand_tabs()
         k = self.key()
         self.update_key_label()
         text = self.input.toPlainText()
@@ -459,38 +472,15 @@ class MainWindow(QWidget):
         dlg.exec()
         self.settings.update(dlg.choices())
 
-    # ---- print
-    def print_page(self):
+    # ---- worksheet (answer lines)
+    def show_worksheet(self):
         code, message = self.code_and_message()
         if not code.strip():
-            self.info("Nothing to print yet", "Type a message first, then press Print.")
+            self.info("Nothing to print yet", "Type a message first, then press Worksheet.")
             return
-        printer = QPrinter(QPrinter.HighResolution)
-        if QPrintDialog(printer, self).exec() != QPrintDialog.Accepted:
-            return
-        self.render_page(printer)
-
-    def render_page(self, printer):
-        code, message = self.code_and_message()
-        doc = QTextDocument()
-        doc.setDefaultFont(QFont("Segoe UI", 16))
-        page = printer.pageRect(QPrinter.Point)
-        doc.setPageSize(QSizeF(page.width(), page.height()))
-        doc.addResource(QTextDocument.ImageResource, QUrl("ring.png"), self.ring.render_image(600))
-
-        def para(t):
-            return escape(t).replace("\n", "<br>")
-
-        html = (
-            '<div align="center"><img src="ring.png" width="200" height="200"></div>'
-            '<h1 align="center" style="color:#6b21a8">TAG Cypher Secret Message</h1>'
-            f'<p style="font-size:26pt; font-family:Consolas,monospace; font-weight:bold">{para(code)}</p>'
-            f'<p style="font-size:20pt; font-weight:bold; color:#6b21a8">{escape(self.key_line())}</p>'
-        )
-        if self.print_plain.isChecked():
-            html += f'<hr><p style="font-size:14pt; color:#555">My message:</p><p style="font-size:18pt">{para(message)}</p>'
-        doc.setHtml(html)
-        doc.print_(printer)
+        dlg = WorksheetDialog(self, code, message, self.key_line(), self.settings)
+        dlg.exec()
+        self.settings.update(dlg.choices())
 
     # ---- persistence
     def showEvent(self, e):
