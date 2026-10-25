@@ -19,13 +19,9 @@
   function $(id) { return document.getElementById(id); }
 
   /* ------------------------------------------------------------------ cipher */
-  function shiftText(text, s) {
-    return text.replace(/[a-zA-Z]/g, function (ch) {
-      return ALPHABET[mod(ch.toUpperCase().charCodeAt(0) - 65 + s)];
-    });
-  }
-  function encrypt(t, s) { return shiftText(t, s); }
-  function decrypt(t, s) { return shiftText(t, -s); }
+  // the pure cipher lives in cipher.js (mirror of cipher.py; both are tested against tests/vectors.json)
+  function encrypt(t, s) { return TagCipher.encrypt(t, s); }
+  function decrypt(t, s) { return TagCipher.decrypt(t, s); }
 
   /* ------------------------------------------------------------------ storage (never fatal) */
   function load() { try { return JSON.parse(localStorage.getItem('tagcypher') || '{}') || {}; } catch (e) { return {}; } }
@@ -376,7 +372,23 @@
   var input = $('input'), output = $('output'), cracking = false;
 
   function updateKeyLabel() { var l = letters(); $('keyLabel').textContent = 'Secret Key: ' + l[0] + ' → ' + l[1]; }
+  // a tab is always 4 spaces (same rule as print_layout.py), so the screen shows exactly what the worksheet prints
+  var FOUR = new Array(TagLayout.TAB_WIDTH + 1).join(' ');
+  function expandTabs() {
+    var v = input.value;
+    if (v.indexOf('\t') < 0) return;
+    var pos = input.selectionStart, before = (v.slice(0, pos).match(/\t/g) || []).length;
+    input.value = v.replace(/\t/g, FOUR);
+    input.selectionStart = input.selectionEnd = pos + before * (TagLayout.TAB_WIDTH - 1);
+  }
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {   // Tab types 4 spaces (Shift+Tab still leaves the box)
+      e.preventDefault();
+      document.execCommand('insertText', false, FOUR);
+    }
+  });
   function refreshText() {
+    expandTabs();
     var t = input.value;
     output.value = cracking ? decrypt(t, curKey) : encrypt(t, curKey);
   }
@@ -666,6 +678,11 @@
   })();
 
   /* ------------------------------------------------------------------ Theme Color button */
+  $('worksheetBtn').addEventListener('click', function () {
+    var code = cracking ? input.value : output.value, plain = cracking ? output.value : input.value;
+    if (!code.trim()) { toast('Type a message first, then press Worksheet.'); input.focus(); return; }
+    TAGWorksheet.open({ code: code, plain: plain, keyLine: keyLine() });
+  });
   $('themeBtn').addEventListener('click', function () {
     pickColor('Theme Color', themeHex, function (hex) { applyTheme(hex); });
   });

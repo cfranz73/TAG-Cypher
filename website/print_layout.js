@@ -4,7 +4,7 @@ var TagLayout = (function () {
   'use strict';
   var TAB_WIDTH = 4;
   var PAGES = { letter: [215.9, 279.4], a4: [210.0, 297.0] };
-  var MIN_SCALE = 50, MAX_SCALE = 200, BASE_PT = 16.0, PT_MM = 0.352778, CODE_ROW_EM = 1.25, WRITE_ROW_CAP = 1.6, EPS = 1e-9;
+  var MIN_SCALE = 50, MAX_SCALE = 200, BASE_PT = 16.0, PT_MM = 0.352778, CODE_ROW_EM = 1.25, WRITE_ROW_CAP = 1.6, ROW_GAP_EM = 0.3, EPS = 1e-9;
 
   function r4(x) { return Math.round(x * 10000) / 10000; }
   function chars(s) { return Array.from(s); }
@@ -34,7 +34,8 @@ var TagLayout = (function () {
   function metrics(scale, widthRatio, capRatio, basePt) {
     var em = (basePt === undefined ? BASE_PT : basePt) * PT_MM * scale / 100.0;
     var cap = em * capRatio, codeH = em * CODE_ROW_EM, writeH = Math.max(cap * WRITE_ROW_CAP, cap * 1.3);
-    return { em: r4(em), cell_w: r4(em * widthRatio), cap_h: r4(cap), code_h: r4(codeH), write_h: r4(writeH), pair_h: r4(codeH + writeH) };
+    var gapH = em * ROW_GAP_EM;
+    return { em: r4(em), cell_w: r4(em * widthRatio), cap_h: r4(cap), code_h: r4(codeH), write_h: r4(writeH), gap_h: r4(gapH), pair_h: r4(codeH + writeH + gapH) };
   }
   function pageSize(page, landscape) {
     var p = PAGES[page] || PAGES.letter;

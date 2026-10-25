@@ -2,7 +2,7 @@ TAG Cypher - web version
 ========================
 Upload EVERYTHING in this folder to your website (keep the folder structure):
 
-  index.html   style.css   app.js   favicon.png
+  index.html   style.css   app.js   cipher.js   print_layout.js   worksheet.js   favicon.png
   art/backgrounds.js  art/bg/*.jpg   (generated: run build_exe.bat, or build_assets.py, after adding new art/output_###.png files)
   sounds/*.mp3  (4 files)
 

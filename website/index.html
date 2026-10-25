@@ -19,6 +19,7 @@
     <div class="actions">
       <button id="previewBtn" class="act" title="See your Secret Code on old paper, pick a font and color, and print it">Preview</button>
       <button id="muteBtn" class="act icon" title="Sound is on (click to mute)" aria-label="Sound on" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" fill="currentColor"></path><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"></path></svg></button>
+      <button id="worksheetBtn" class="act mid" title="Print a worksheet with an answer line under every letter of the Secret Code">Worksheet</button>
       <button id="themeBtn" class="act" title="Change the main color of the whole page">Theme</button>
       <button id="copyAll" class="act wide" title="Copy the secret code and the Secret Key together, ready to paste into a message">Copy Key &amp; Code</button>
     </div>
@@ -31,7 +32,7 @@
         <button class="small" id="pasteIn" title="Paste text you copied (like a secret code from a friend)">Paste</button>
         <button class="small copyicon" id="copyIn" title="Copy this text so you can paste it somewhere" aria-label="Copy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg></button>
       </div>
-      <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Type your message here…"></textarea>
+      <textarea id="input" wrap="off" spellcheck="false" autocomplete="off" placeholder="Type your message here…"></textarea>
     </div>
 
     <div class="box">
@@ -40,7 +41,7 @@
         <button class="small" id="clearOut" title="Erase just this box">Clear</button>
         <button class="small copyicon" id="copyOut" title="Copy this text so you can paste it somewhere" aria-label="Copy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"></rect><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"></path></svg></button>
       </div>
-      <textarea id="output" readonly spellcheck="false"></textarea>
+      <textarea id="output" wrap="off" readonly spellcheck="false"></textarea>
     </div>
 
     <div class="box">
@@ -177,7 +178,51 @@
   </div>
 </div>
 
+
+<div id="wsPanel" class="overlay wsov" hidden>
+  <div class="dialog wsdlg" role="dialog" aria-modal="true" aria-label="Print worksheet">
+    <div class="wsbody">
+      <aside class="wsctl">
+        <h3>Page</h3>
+        <div class="wsrow">
+          <select id="wsPage" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option></select>
+          <button type="button" class="iconsq" id="wsPortrait" title="Portrait (tall page)" aria-label="Portrait" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect></svg></button>
+          <button type="button" class="iconsq" id="wsLandscape" title="Landscape (wide page)" aria-label="Landscape" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"></rect></svg></button>
+        </div>
+        <h3>Size</h3>
+        <div class="wsrow"><input type="range" id="wsScale" min="50" max="200" value="100" aria-label="Size"><input type="number" id="wsScaleNum" min="50" max="200" value="100" aria-label="Size in percent"><span>%</span></div>
+        <button type="button" class="dim" id="wsFit" title="Pick the biggest size where your longest line fits on the page">Fit to width</button>
+        <h3>Margins (mm)</h3>
+        <div class="wsmargins">
+          <label>Top <input type="number" id="wsTop" min="0" max="80" step="0.5" value="12"></label>
+          <label>Bottom <input type="number" id="wsBottom" min="0" max="80" step="0.5" value="12"></label>
+          <label>Left <input type="number" id="wsLeft" min="0" max="80" step="0.5" value="12"></label>
+          <label>Right <input type="number" id="wsRight" min="0" max="80" step="0.5" value="12"></label>
+        </div>
+        <label class="wscheck" title="Draw a line under every letter so you can write the answer"><input type="checkbox" id="wsLines" checked> Add answer lines</label>
+        <label class="wscheck" title="Also print the readable message under the code (no answer lines)"><input type="checkbox" id="wsPlain"> Include my Secret Code?</label>
+        <h3>Saved settings</h3>
+        <select id="wsPreset" aria-label="Saved settings" title="Saved scale and margins, for example one for each pre-printed paper"></select>
+        <div class="wsrow"><button type="button" class="dim" id="wsSave" title="Remember the current scale and margins under a name">Save as…</button><button type="button" class="dim" id="wsDel" title="Forget the chosen preset">Delete</button></div>
+        <h3>Paper picture</h3>
+        <button type="button" class="dim" id="wsBgBtn" title="Show a scan of your pre-printed paper under the preview to line things up. It is never printed.">Load picture (preview only)…</button>
+        <input type="file" id="wsBgFile" accept="image/*" hidden>
+        <button type="button" class="dim" id="wsBgClear">Remove</button>
+        <div class="wsrow wsbtns"><button type="button" id="wsPrint">Print</button><button type="button" class="dim" id="wsClose">Close</button></div>
+        <p class="wsnote" id="wsInfo"></p>
+        <p class="wsnote">To save a PDF, choose "Save as PDF" in the print window.</p>
+      </aside>
+      <div class="wsstage" id="wsStage"><div id="wsScaler"><div id="wsPages"></div></div></div>
+    </div>
+  </div>
+</div>
+
 <script src="art/backgrounds.js"></script>
+<script src="cipher.js"></script>
+<script src="print_layout.js"></script>
+<script src="worksheet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
