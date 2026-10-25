@@ -1,4 +1,4 @@
-/* Colors are tokens (--t-rrggbb) so the Theme Color button can re-tint them; --theme-hexes lists them for app.js. */
+﻿/* Colors are tokens (--t-rrggbb) so the Theme Color button can re-tint them; --theme-hexes lists them for app.js. */
 :root {
   --t-14101c: #14101c;
   --t-1c1528: #1c1528;
@@ -186,10 +186,10 @@ button.act.mid { width: 96px; }
 
 /* ---- worksheet (on-page print preview; these very pages are what the browser prints) ---- */
 .wsov { z-index: 20; }
-.wsdlg { width: min(100%, 1180px); height: min(100%, 92vh); max-height: none; }
+.wsdlg { width: min(100%, 1340px); height: min(100%, 92vh); max-height: none; }
 .wsbody { display: flex; gap: 14px; min-height: 0; flex: 1; }
-.wsctl { flex: 0 0 270px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 6px; }
-.wsctl h3 { margin: 6px 0 0; font-size: 1rem; color: var(--heading); }
+.wsctl { flex: 0 0 360px; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 6px; }
+.wsctl h3 { margin: 3px 0 0; font-size: 1rem; color: var(--heading); }
 .wsrow { display: flex; align-items: center; gap: 6px; }
 .wsrow input[type=range] { flex: 1; min-width: 0; accent-color: var(--purple); }
 .wsrow select, .wsctl > select { flex: 1; min-width: 0; max-width: none; }

@@ -5,7 +5,7 @@ the plain message, saved settings, a paper scan (preview only), Print and Save a
 the PDF all go through worksheet.paint_worksheet, so they cannot drift apart.
 """
 from PySide6.QtCore import QMarginsF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QImage, QPageLayout, QPageSize, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QImage, QPageLayout, QPageSize, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewWidget
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFontComboBox, QGridLayout, QHBoxLayout,
@@ -72,7 +72,7 @@ class PreviewDialog(QDialog):
     def __init__(self, parent, code: str, plain: str, key_line: str, settings: dict):
         super().__init__(parent)
         self.setWindowTitle("Preview")
-        self.resize(1240, 860)
+        self.resize(1320, 880)
         self.setStyleSheet(theme.style(DIALOG_STYLE) + theme.spin_style(height=CONTROL_H - 4))
         self.code, self.plain, self.key_line = code, plain, key_line
         ws = settings.get("worksheet", {})
@@ -240,7 +240,11 @@ class PreviewDialog(QDialog):
         scroll.setWidget(side_w)
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(330)
+        scroll.setFixedWidth(max(420, side_w.sizeHint().width() + scroll.verticalScrollBar().sizeHint().width() + 24))   # wide enough for every option
+        # tall enough to show every option without scrolling when the screen allows it
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        need = side_w.sizeHint().height() + 3 * (CONTROL_H + 10) + 60
+        self.resize(1320, max(700, min(need, screen.availableGeometry().height() - 40)))
         left = QVBoxLayout()
         left.addWidget(scroll, 1)
         left.addWidget(print_btn)
