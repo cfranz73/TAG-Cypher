@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TAG Cypher JS tests</title>
+<body style="font-family: sans-serif">
+<h1>TAG Cypher JS tests</h1>
+<p>Serve the project folder (for example <code>python -m http.server 8766</code> in the project root) and open <code>/tests/js/run.html</code>.</p>
+<pre id="out">running...</pre>
+<script src="/website/cipher.js"></script>
+<script src="/website/print_layout.js"></script>
+<script src="vector_runner.js"></script>
+<script>
+fetch('/tests/vectors.json').then(function (r) { return r.json(); }).then(function (V) {
+  var res = runVectors(V, TagCipher, TagLayout);
+  document.getElementById('out').textContent = (res.fails.length ? 'FAIL\n' + res.fails.join('\n') : 'PASS') + '\n' + res.count + ' checks';
+  document.title = res.fails.length ? 'FAIL' : 'PASS';
+}).catch(function (e) { document.getElementById('out').textContent = 'ERROR ' + e; });
+</script>
