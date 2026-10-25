@@ -5,19 +5,37 @@ Layout maths lives in print_layout.py (pure, mirrored by website/print_layout.js
 """
 from PySide6.QtCore import QMarginsF, QRectF, Qt
 from PySide6.QtGui import (
-    QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPainterPath, QPen,
+    QAbstractTextDocumentLayout, QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter,
+    QPainterPath, QPalette, QPen, QTextCursor, QTextDocument, QTextOption,
 )
 from PySide6.QtPrintSupport import QPrinter
 
 import print_layout as L
 
 U = 100.0   # painter units per millimetre (0.01 mm): whole-number pixel sizes stay precise
-DEFAULTS = {"add_lines": True, "include_plain": False, "scale": 100, "top": 25.0, "bottom": 25.0, "left": 25.0,
+DEFAULTS = {"add_lines": True, "include_plain": False, "include_note": False, "scale": 100, "top": 25.0, "bottom": 25.0, "left": 25.0,
             "right": 25.0, "page": "letter", "landscape": False}
 KEY_FONT = "Comic Sans MS"   # the Secret Key line is always Comic Sans
 # A pen that differs from a fresh painter's default (black, width 1): the preview records only pen CHANGES and replays them
 # with the widget's own default text colour, which is light on our dark theme. Width 2 forces the colour to be recorded.
 TEXT_WIDTH = 2
+PX_MM = 25.4 / 96.0          # one pixel of a QTextDocument, in millimetres (at 100 %)
+
+
+def note_document(source: QTextDocument, text_width_px: float) -> QTextDocument:
+    """A copy of the Personal Note, laid out centred at the given width (the user's own fonts, colours and pictures are kept)."""
+    doc = source.clone()
+    doc.setDocumentMargin(0)
+    opt = QTextOption(doc.defaultTextOption())
+    opt.setAlignment(Qt.AlignHCenter)
+    doc.setDefaultTextOption(opt)
+    cur = QTextCursor(doc)
+    cur.select(QTextCursor.Document)
+    fmt = cur.blockFormat()
+    fmt.setAlignment(Qt.AlignHCenter)
+    cur.mergeBlockFormat(fmt)
+    doc.setTextWidth(text_width_px)
+    return doc
 
 
 def mono_family() -> str:
@@ -70,8 +88,17 @@ def paint_worksheet(printer: QPrinter, code: str, plain: str, key_line: str, par
     key_h = QFontMetricsF(key_font).boundingRect(QRectF(0, 0, pw * U, 1e7), wrap, key_text).height()
     header_h = key_h / U + em * 0.3
 
+    # the Personal Note (optional): centred at the bottom of the last page, inside the margins
+    note_src = p.get("note_doc")
+    note, note_h, footer_h = None, 0.0, 0.0
+    if p.get("include_note") and note_src is not None and not note_src.isEmpty():
+        k = PX_MM * p["scale"] / 100.0                       # millimetres per document pixel
+        note = note_document(note_src, pw / k)
+        note_h = note.size().height() * k
+        footer_h = note_h + em * 0.5
+
     lay = L.build(code, plain, bool(p["include_plain"]), bool(p["add_lines"]), p["scale"], wr, cr, page, land,
-                  p["top"], p["bottom"], p["left"], p["right"], header_h)
+                  p["top"], p["bottom"], p["left"], p["right"], header_h, footer_h)
     cell_w, code_h, write_h = m["cell_w"], m["code_h"], m["write_h"]
 
     # where the painter's (0, 0) is relative to the paper's corner (non-zero on some real printers)
@@ -156,6 +183,15 @@ def paint_worksheet(printer: QPrinter, code: str, plain: str, key_line: str, par
                         painter.drawLine(int(_mm(tx)), int(_mm(ly)), int(_mm(tx)), int(_mm(ly - tick)))
                     painter.restore()
             y += h
+        if note is not None and pi == n_pages - 1:       # bottom of the last page, centred, inside the margins
+            painter.save()
+            painter.translate(_mm(p["left"]), _mm(paper_h - p["bottom"] - note_h))
+            s2 = _mm(PX_MM * p["scale"] / 100.0)
+            painter.scale(s2, s2)
+            ctx = QAbstractTextDocumentLayout.PaintContext()
+            ctx.palette.setColor(QPalette.Text, ink)       # text without a colour of its own uses the letter colour
+            note.documentLayout().draw(painter, ctx)
+            painter.restore()
     painter.end()
     return {"pages": n_pages, "lines": drawn}
 

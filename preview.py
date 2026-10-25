@@ -69,12 +69,13 @@ def _plain_icon() -> QIcon:
 
 
 class PreviewDialog(QDialog):
-    def __init__(self, parent, code: str, plain: str, key_line: str, settings: dict):
+    def __init__(self, parent, code: str, plain: str, key_line: str, settings: dict, note_doc=None):
         super().__init__(parent)
         self.setWindowTitle("Preview")
         self.resize(1320, 880)
         self.setStyleSheet(theme.style(DIALOG_STYLE) + theme.spin_style(height=CONTROL_H - 4))
         self.code, self.plain, self.key_line = code, plain, key_line
+        self.note_doc = note_doc            # a copy of the Personal Note (QTextDocument) or None
         ws = settings.get("worksheet", {})
         self.presets = dict(ws.get("presets", {}))
         self.last_preset = ws.get("last_preset", "")
@@ -171,6 +172,12 @@ class PreviewDialog(QDialog):
         self.plain_chk = QCheckBox("Include my Secret Code?")
         self.plain_chk.setChecked(bool(ws.get("include_plain", W.DEFAULTS["include_plain"])))
         self.plain_chk.setToolTip("Also print the readable message under the code (no answer lines)")
+        self.note_chk = QCheckBox("Include my personal note")
+        has_note = note_doc is not None and not note_doc.isEmpty()
+        self.note_chk.setChecked(bool(ws.get("include_note", False)) and has_note)
+        self.note_chk.setEnabled(has_note)
+        self.note_chk.setToolTip("Print your Personal Note centered at the bottom of the page (inside the margins)"
+                                 if has_note else "Type something in the Personal Note box first")
 
         self.preset_box = QComboBox()
         self.preset_box.setToolTip("Saved size and margins, for example one for each pre-printed paper")
@@ -224,6 +231,7 @@ class PreviewDialog(QDialog):
         side.addLayout(grid)
         side.addWidget(self.lines_chk)
         side.addWidget(self.plain_chk)
+        side.addWidget(self.note_chk)
         side.addWidget(heading("Saved settings"))
         side.addWidget(self.preset_box)
         row = QHBoxLayout()
@@ -276,6 +284,7 @@ class PreviewDialog(QDialog):
         self.landscape_btn.toggled.connect(self._orientation_changed)
         self.lines_chk.toggled.connect(self._changed)
         self.plain_chk.toggled.connect(self._changed)
+        self.note_chk.toggled.connect(self._changed)
         self.color_btn.clicked.connect(self._pick_color)
         self.fit_btn.clicked.connect(self.fit_to_width)
         self.preset_box.activated.connect(self._preset_chosen)
@@ -296,6 +305,7 @@ class PreviewDialog(QDialog):
         data = self.bg_box.currentData()
         bg = load_bg(data[1], self.landscape()) if data and data[1] else None
         return {"add_lines": self.lines_chk.isChecked(), "include_plain": self.plain_chk.isChecked(),
+                "include_note": self.note_chk.isChecked(), "note_doc": self.note_doc,
                 "scale": self.scale_spin.value(), "top": self.margins["top"].value(), "bottom": self.margins["bottom"].value(),
                 "left": self.margins["left"].value(), "right": self.margins["right"].value(),
                 "page": self.page_box.currentData(), "landscape": self.landscape(),
@@ -306,7 +316,7 @@ class PreviewDialog(QDialog):
         data = self.bg_box.currentData()
         return {"preview_font": p["font"], "preview_color": p["color"], "preview_landscape": p["landscape"],
                 "preview_bg": data[0] if data else "",
-                "worksheet": {**{k: p[k] for k in ("add_lines", "include_plain", "scale", "top", "bottom", "left", "right", "page")},
+                "worksheet": {**{k: p[k] for k in ("add_lines", "include_plain", "include_note", "scale", "top", "bottom", "left", "right", "page")},
                               "presets": self.presets, "last_preset": self.last_preset}}
 
     # ---- painting (one path for preview, print and PDF)

@@ -605,7 +605,8 @@
     "bottom": 12.7,
     "left": 12.7,
     "right": 12.7,
-    "header_h": 30
+    "header_h": 30,
+    "footer_h": 0.0
    },
    "cols": 53,
    "rows": [
@@ -702,7 +703,8 @@
     "bottom": 12.7,
     "left": 12.7,
     "right": 12.7,
-    "header_h": 30
+    "header_h": 30,
+    "footer_h": 0.0
    },
    "cols": 53,
    "rows": [
@@ -799,7 +801,8 @@
     "bottom": 12.7,
     "left": 12.7,
     "right": 12.7,
-    "header_h": 30
+    "header_h": 30,
+    "footer_h": 0.0
    },
    "cols": 53,
    "rows": [
@@ -865,6 +868,793 @@
    ]
   },
   {
+   "name": "note-fits-on-last-page",
+   "args": {
+    "code": "ROW 0 ABCDEFGHIJ\nROW 1 ABCDEFGHIJ\nROW 2 ABCDEFGHIJ\nROW 3 ABCDEFGHIJ\nROW 4 ABCDEFGHIJ\nROW 5 ABCDEFGHIJ\nROW 6 ABCDEFGHIJ\nROW 7 ABCDEFGHIJ\nROW 8 ABCDEFGHIJ\nROW 9 ABCDEFGHIJ\nROW 10 ABCDEFGHIJ\nROW 11 ABCDEFGHIJ\nROW 12 ABCDEFGHIJ\nROW 13 ABCDEFGHIJ\nROW 14 ABCDEFGHIJ\nROW 15 ABCDEFGHIJ\nROW 16 ABCDEFGHIJ\nROW 17 ABCDEFGHIJ\nROW 18 ABCDEFGHIJ\nROW 19 ABCDEFGHIJ\nROW 20 ABCDEFGHIJ\nROW 21 ABCDEFGHIJ\nROW 22 ABCDEFGHIJ\nROW 23 ABCDEFGHIJ\nROW 24 ABCDEFGHIJ\nROW 25 ABCDEFGHIJ\nROW 26 ABCDEFGHIJ\nROW 27 ABCDEFGHIJ\nROW 28 ABCDEFGHIJ\nROW 29 ABCDEFGHIJ\nROW 30 ABCDEFGHIJ\nROW 31 ABCDEFGHIJ\nROW 32 ABCDEFGHIJ\nROW 33 ABCDEFGHIJ\nROW 34 ABCDEFGHIJ\nROW 35 ABCDEFGHIJ\nROW 36 ABCDEFGHIJ\nROW 37 ABCDEFGHIJ\nROW 38 ABCDEFGHIJ\nROW 39 ABCDEFGHIJ",
+    "plain": "",
+    "include_plain": false,
+    "add_lines": true,
+    "scale": 150,
+    "width_ratio": 0.55,
+    "cap_ratio": 0.64,
+    "page": "letter",
+    "landscape": false,
+    "top": 12.7,
+    "bottom": 12.7,
+    "left": 12.7,
+    "right": 12.7,
+    "header_h": 30,
+    "footer_h": 40
+   },
+   "cols": 35,
+   "rows": [
+    [
+     0,
+     false,
+     "ROW 0 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     1,
+     false,
+     "ROW 1 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     2,
+     false,
+     "ROW 2 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     3,
+     false,
+     "ROW 3 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     4,
+     false,
+     "ROW 4 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     5,
+     false,
+     "ROW 5 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     6,
+     false,
+     "ROW 6 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     7,
+     false,
+     "ROW 7 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     8,
+     false,
+     "ROW 8 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     9,
+     false,
+     "ROW 9 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     10,
+     false,
+     "ROW 10 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     11,
+     false,
+     "ROW 11 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     12,
+     false,
+     "ROW 12 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     13,
+     false,
+     "ROW 13 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     14,
+     false,
+     "ROW 14 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     15,
+     false,
+     "ROW 15 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     16,
+     false,
+     "ROW 16 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     17,
+     false,
+     "ROW 17 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     18,
+     false,
+     "ROW 18 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     19,
+     false,
+     "ROW 19 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     20,
+     false,
+     "ROW 20 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     21,
+     false,
+     "ROW 21 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     22,
+     false,
+     "ROW 22 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     23,
+     false,
+     "ROW 23 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     24,
+     false,
+     "ROW 24 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     25,
+     false,
+     "ROW 25 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     26,
+     false,
+     "ROW 26 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     27,
+     false,
+     "ROW 27 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     28,
+     false,
+     "ROW 28 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     29,
+     false,
+     "ROW 29 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     30,
+     false,
+     "ROW 30 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     31,
+     false,
+     "ROW 31 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     32,
+     false,
+     "ROW 32 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     33,
+     false,
+     "ROW 33 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     34,
+     false,
+     "ROW 34 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     35,
+     false,
+     "ROW 35 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     36,
+     false,
+     "ROW 36 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     37,
+     false,
+     "ROW 37 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     38,
+     false,
+     "ROW 38 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     39,
+     false,
+     "ROW 39 ABCDEFGHIJ",
+     "code"
+    ]
+   ],
+   "heights": [
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932
+   ],
+   "pages": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    [
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    [
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ],
+    [
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39
+    ]
+   ],
+   "metrics": {
+    "em": 8.4667,
+    "cell_w": 5.3552,
+    "cap_h": 5.4187,
+    "code_h": 10.5833,
+    "write_h": 8.6699,
+    "gap_h": 2.54,
+    "pair_h": 21.7932
+   },
+   "printable": [
+    190.5,
+    254.0
+   ]
+  },
+  {
+   "name": "note-needs-its-own-page",
+   "args": {
+    "code": "ROW 0 ABCDEFGHIJ\nROW 1 ABCDEFGHIJ\nROW 2 ABCDEFGHIJ\nROW 3 ABCDEFGHIJ\nROW 4 ABCDEFGHIJ\nROW 5 ABCDEFGHIJ\nROW 6 ABCDEFGHIJ\nROW 7 ABCDEFGHIJ\nROW 8 ABCDEFGHIJ\nROW 9 ABCDEFGHIJ\nROW 10 ABCDEFGHIJ\nROW 11 ABCDEFGHIJ\nROW 12 ABCDEFGHIJ\nROW 13 ABCDEFGHIJ\nROW 14 ABCDEFGHIJ\nROW 15 ABCDEFGHIJ\nROW 16 ABCDEFGHIJ\nROW 17 ABCDEFGHIJ\nROW 18 ABCDEFGHIJ\nROW 19 ABCDEFGHIJ\nROW 20 ABCDEFGHIJ\nROW 21 ABCDEFGHIJ\nROW 22 ABCDEFGHIJ\nROW 23 ABCDEFGHIJ\nROW 24 ABCDEFGHIJ\nROW 25 ABCDEFGHIJ\nROW 26 ABCDEFGHIJ\nROW 27 ABCDEFGHIJ\nROW 28 ABCDEFGHIJ\nROW 29 ABCDEFGHIJ\nROW 30 ABCDEFGHIJ\nROW 31 ABCDEFGHIJ\nROW 32 ABCDEFGHIJ\nROW 33 ABCDEFGHIJ\nROW 34 ABCDEFGHIJ\nROW 35 ABCDEFGHIJ\nROW 36 ABCDEFGHIJ\nROW 37 ABCDEFGHIJ\nROW 38 ABCDEFGHIJ\nROW 39 ABCDEFGHIJ",
+    "plain": "",
+    "include_plain": false,
+    "add_lines": true,
+    "scale": 150,
+    "width_ratio": 0.55,
+    "cap_ratio": 0.64,
+    "page": "letter",
+    "landscape": false,
+    "top": 12.7,
+    "bottom": 12.7,
+    "left": 12.7,
+    "right": 12.7,
+    "header_h": 30,
+    "footer_h": 90
+   },
+   "cols": 35,
+   "rows": [
+    [
+     0,
+     false,
+     "ROW 0 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     1,
+     false,
+     "ROW 1 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     2,
+     false,
+     "ROW 2 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     3,
+     false,
+     "ROW 3 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     4,
+     false,
+     "ROW 4 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     5,
+     false,
+     "ROW 5 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     6,
+     false,
+     "ROW 6 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     7,
+     false,
+     "ROW 7 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     8,
+     false,
+     "ROW 8 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     9,
+     false,
+     "ROW 9 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     10,
+     false,
+     "ROW 10 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     11,
+     false,
+     "ROW 11 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     12,
+     false,
+     "ROW 12 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     13,
+     false,
+     "ROW 13 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     14,
+     false,
+     "ROW 14 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     15,
+     false,
+     "ROW 15 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     16,
+     false,
+     "ROW 16 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     17,
+     false,
+     "ROW 17 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     18,
+     false,
+     "ROW 18 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     19,
+     false,
+     "ROW 19 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     20,
+     false,
+     "ROW 20 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     21,
+     false,
+     "ROW 21 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     22,
+     false,
+     "ROW 22 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     23,
+     false,
+     "ROW 23 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     24,
+     false,
+     "ROW 24 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     25,
+     false,
+     "ROW 25 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     26,
+     false,
+     "ROW 26 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     27,
+     false,
+     "ROW 27 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     28,
+     false,
+     "ROW 28 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     29,
+     false,
+     "ROW 29 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     30,
+     false,
+     "ROW 30 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     31,
+     false,
+     "ROW 31 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     32,
+     false,
+     "ROW 32 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     33,
+     false,
+     "ROW 33 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     34,
+     false,
+     "ROW 34 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     35,
+     false,
+     "ROW 35 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     36,
+     false,
+     "ROW 36 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     37,
+     false,
+     "ROW 37 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     38,
+     false,
+     "ROW 38 ABCDEFGHIJ",
+     "code"
+    ],
+    [
+     39,
+     false,
+     "ROW 39 ABCDEFGHIJ",
+     "code"
+    ]
+   ],
+   "heights": [
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932,
+    21.7932
+   ],
+   "pages": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    [
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    [
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31
+    ],
+    [
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39
+    ],
+    []
+   ],
+   "metrics": {
+    "em": 8.4667,
+    "cell_w": 5.3552,
+    "cap_h": 5.4187,
+    "code_h": 10.5833,
+    "write_h": 8.6699,
+    "gap_h": 2.54,
+    "pair_h": 21.7932
+   },
+   "printable": [
+    190.5,
+    254.0
+   ]
+  },
+  {
+   "name": "note-short-message",
+   "args": {
+    "code": "AB CD",
+    "plain": "",
+    "include_plain": false,
+    "add_lines": true,
+    "scale": 100,
+    "width_ratio": 0.55,
+    "cap_ratio": 0.64,
+    "page": "letter",
+    "landscape": false,
+    "top": 12.7,
+    "bottom": 12.7,
+    "left": 12.7,
+    "right": 12.7,
+    "header_h": 30,
+    "footer_h": 60
+   },
+   "cols": 53,
+   "rows": [
+    [
+     0,
+     false,
+     "AB CD",
+     "code"
+    ]
+   ],
+   "heights": [
+    14.5288
+   ],
+   "pages": [
+    [
+     0
+    ]
+   ],
+   "metrics": {
+    "em": 5.6444,
+    "cell_w": 3.5701,
+    "cap_h": 3.6124,
+    "code_h": 7.0556,
+    "write_h": 5.7799,
+    "gap_h": 1.6933,
+    "pair_h": 14.5288
+   },
+   "printable": [
+    190.5,
+    254.0
+   ]
+  },
+  {
    "name": "many-pages",
    "args": {
     "code": "ROW 0 ABCDEFGHIJ\nROW 1 ABCDEFGHIJ\nROW 2 ABCDEFGHIJ\nROW 3 ABCDEFGHIJ\nROW 4 ABCDEFGHIJ\nROW 5 ABCDEFGHIJ\nROW 6 ABCDEFGHIJ\nROW 7 ABCDEFGHIJ\nROW 8 ABCDEFGHIJ\nROW 9 ABCDEFGHIJ\nROW 10 ABCDEFGHIJ\nROW 11 ABCDEFGHIJ\nROW 12 ABCDEFGHIJ\nROW 13 ABCDEFGHIJ\nROW 14 ABCDEFGHIJ\nROW 15 ABCDEFGHIJ\nROW 16 ABCDEFGHIJ\nROW 17 ABCDEFGHIJ\nROW 18 ABCDEFGHIJ\nROW 19 ABCDEFGHIJ\nROW 20 ABCDEFGHIJ\nROW 21 ABCDEFGHIJ\nROW 22 ABCDEFGHIJ\nROW 23 ABCDEFGHIJ\nROW 24 ABCDEFGHIJ\nROW 25 ABCDEFGHIJ\nROW 26 ABCDEFGHIJ\nROW 27 ABCDEFGHIJ\nROW 28 ABCDEFGHIJ\nROW 29 ABCDEFGHIJ\nROW 30 ABCDEFGHIJ\nROW 31 ABCDEFGHIJ\nROW 32 ABCDEFGHIJ\nROW 33 ABCDEFGHIJ\nROW 34 ABCDEFGHIJ\nROW 35 ABCDEFGHIJ\nROW 36 ABCDEFGHIJ\nROW 37 ABCDEFGHIJ\nROW 38 ABCDEFGHIJ\nROW 39 ABCDEFGHIJ",
@@ -880,7 +1670,8 @@
     "bottom": 12.7,
     "left": 12.7,
     "right": 12.7,
-    "header_h": 30
+    "header_h": 30,
+    "footer_h": 0.0
    },
    "cols": 35,
    "rows": [

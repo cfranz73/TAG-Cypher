@@ -6,7 +6,7 @@
 var TAGWorksheet = (function () {
   'use strict';
   var KEY = 'tagcypher-ws';
-  var DEFAULTS = { add_lines: true, include_plain: false, scale: 100, top: 25, bottom: 25, left: 25, right: 25, page: 'letter' };
+  var DEFAULTS = { add_lines: true, include_plain: false, include_note: false, scale: 100, top: 25, bottom: 25, left: 25, right: 25, page: 'letter' };
   var MM_PX = 96 / 25.4;
 
   function $(id) { return document.getElementById(id); }
@@ -14,7 +14,7 @@ var TAGWorksheet = (function () {
   var store = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
 
-  var data = { code: '', plain: '', keyLine: '' };
+  var data = { code: '', plain: '', keyLine: '', note: '', hasNote: false };
   var style = { family: 'Consolas', color: '#3b1f0a', bg: null, landscape: false };
   var scanUrl = '', timer = 0, ratioCache = {};
 
@@ -35,13 +35,15 @@ var TAGWorksheet = (function () {
 
   function params() {
     return {
-      add_lines: $('wsLines').checked, include_plain: $('wsPlain').checked, scale: +$('wsScaleNum').value || 100,
+      add_lines: $('wsLines').checked, include_plain: $('wsPlain').checked, include_note: $('wsNote').checked && data.hasNote, scale: +$('wsScaleNum').value || 100,
       top: +$('wsTop').value || 0, bottom: +$('wsBottom').value || 0, left: +$('wsLeft').value || 0, right: +$('wsRight').value || 0,
       page: $('wsPage').value, landscape: !!style.landscape
     };
   }
   function setParams(p) {
     $('wsLines').checked = !!p.add_lines; $('wsPlain').checked = !!p.include_plain;
+    $('wsNote').checked = !!p.include_note && data.hasNote; $('wsNote').disabled = !data.hasNote;
+    $('wsNoteLbl').title = data.hasNote ? 'Print your Personal Note centered at the bottom of the page (inside the margins)' : 'Type something in the Personal Note box first';
     setScale(p.scale, true);
     $('wsTop').value = p.top; $('wsBottom').value = p.bottom; $('wsLeft').value = p.left; $('wsRight').value = p.right;
     $('wsPage').value = p.page;
@@ -100,10 +102,17 @@ var TAGWorksheet = (function () {
     probe.style.cssText += ';position:absolute;visibility:hidden;left:-9999px;top:0;width:' + mm(pw);
     var hd = makeHeader(pw); probe.appendChild(hd); host.appendChild(probe);
     var headerH = hd.getBoundingClientRect().height / MM_PX;
+    var noteH = 0, z = p.scale / 100;
+    if (p.include_note) {                                   // the Personal Note: centred at the bottom of the last page
+      var pn = el('div', 'ws-note ws-probe-note'); pn.innerHTML = data.note; pn.style.cssText += ';zoom:' + z + ';width:' + mm(pw / z);
+      probe.appendChild(pn);
+      noteH = pn.getBoundingClientRect().height / MM_PX;
+    }
     host.removeChild(probe);
+    var footerH = p.include_note ? noteH + m.code_h * 0.5 : 0;
 
     var lay = TagLayout.build(data.code, data.plain, p.include_plain, p.add_lines, p.scale, wr, cr, p.page, p.landscape,
-                              p.top, p.bottom, p.left, p.right, headerH);
+                              p.top, p.bottom, p.left, p.right, headerH, footerH);
     lay.pages.forEach(function (idxs, pi) {
       var page = el('section', 'ws-page', 'width:' + mm(sz[0]) + ';height:' + mm(sz[1]));
       setVars(page, m, p);
@@ -128,6 +137,11 @@ var TAGWorksheet = (function () {
         box.appendChild(rowEl);
       });
       page.appendChild(box);
+      if (p.include_note && pi === lay.pages.length - 1) {
+        var nt = el('div', 'ws-note', 'zoom:' + z + ';left:' + mm(p.left / z) + ';bottom:' + mm(p.bottom / z) + ';width:' + mm(pw / z));
+        nt.innerHTML = data.note;
+        page.appendChild(nt);
+      }
       host.appendChild(page);
     });
     fitStage(sz);
@@ -177,7 +191,7 @@ var TAGWorksheet = (function () {
   function print() { pageStyle(params()); window.print(); }
 
   function init() {
-    ['wsTop', 'wsBottom', 'wsLeft', 'wsRight', 'wsPage', 'wsLines', 'wsPlain'].forEach(function (id) { $(id).addEventListener('input', changed); $(id).addEventListener('change', changed); });
+    ['wsTop', 'wsBottom', 'wsLeft', 'wsRight', 'wsPage', 'wsLines', 'wsPlain', 'wsNote'].forEach(function (id) { $(id).addEventListener('input', changed); $(id).addEventListener('change', changed); });
     $('wsScale').addEventListener('input', function () { setScale(this.value); });
     $('wsScaleNum').addEventListener('input', function () { if (this.value !== '') setScale(this.value); });
     $('wsScaleNum').addEventListener('change', function () { setScale(this.value); });

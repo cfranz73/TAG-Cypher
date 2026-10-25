@@ -26,7 +26,7 @@ function runVectors(V, TagCipher, TagLayout) {
   V.build.forEach(function (c) {
     var a = c.args;
     var b = TagLayout.build(a.code, a.plain, a.include_plain, a.add_lines, a.scale, a.width_ratio, a.cap_ratio, a.page, a.landscape,
-                            a.top, a.bottom, a.left, a.right, a.header_h);
+                            a.top, a.bottom, a.left, a.right, a.header_h, a.footer_h || 0);
     var tag = 'build[' + c.name + '] ';
     eq(tag + 'cols', b.cols, c.cols);
     eq(tag + 'rows', b.rows.map(function (r) { return [r.line, r.cont, r.text, r.kind]; }), c.rows);

@@ -467,7 +467,8 @@ class MainWindow(QWidget):
         if not code.strip():
             self.info("Nothing to preview yet", "Type a message first, then press Preview.")
             return
-        dlg = PreviewDialog(self, code, message, self.key_line(), self.settings)
+        note = self.note.edit.document().clone()          # a copy of the Personal Note, with its fonts, colours and pictures
+        dlg = PreviewDialog(self, code, message, self.key_line(), self.settings, note)
         dlg.exec()
         self.settings.update(dlg.choices())
 

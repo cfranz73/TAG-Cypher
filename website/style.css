@@ -215,6 +215,10 @@ button.act.mid { width: 96px; }
 .ws-key { font-family: 'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', cursive; font-size: calc(var(--em) * 0.85); line-height: 1.25; white-space: pre-line; }
 .ws-row { display: flex; position: relative; white-space: pre; break-inside: avoid; page-break-inside: avoid; }
 .ws-row .c { flex: none; width: var(--cw); display: flex; flex-direction: column; }
+.ws-note { position: absolute; z-index: 3; text-align: center; color: var(--ink, #000); font: 500 18px 'Segoe UI', Arial, sans-serif; line-height: 1.3; overflow: hidden; }
+.ws-note * { text-align: center !important; max-width: 100%; }
+.ws-note img { height: auto; }
+.ws-note.ws-probe-note { position: static; visibility: hidden; }
 .ws-row .ch { font-family: var(--font); display: block; height: var(--code-h); line-height: var(--code-h); text-align: center; font-size: var(--em); white-space: pre; }
 .ws-row.label .ch { font-weight: 700; }
 .ws-row .ans { display: block; position: relative; height: var(--write-h); }

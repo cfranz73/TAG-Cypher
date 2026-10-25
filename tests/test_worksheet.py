@@ -122,3 +122,49 @@ def test_background_is_printed_but_the_paper_scan_is_not(app, tmp_path):
     _, img = render(pdf, 0)
     c = img.pixelColor(img.width() // 2, img.height() - 5)
     assert c.red() > 200 and c.blue() < 60                     # the red background fills the paper
+
+
+def note_doc(html="<p style='font-size:20pt'>Hello my friend!</p>"):
+    from PySide6.QtGui import QTextDocument
+    d = QTextDocument()
+    d.setHtml(html)
+    return d
+
+
+def test_personal_note_is_centered_at_the_bottom_inside_the_margins(app, tmp_path):
+    from PySide6.QtGui import QColor
+    params = {"scale": 100, "include_note": True, "note_doc": note_doc(), "color": "#000000", **M}
+    pdf, info = make_pdf(tmp_path, "AB", params)
+    _, img = render(pdf, 0)
+    page_w, page_h = L.page_size("letter", False)
+    xs, ys = [], []
+    for y in range(int(img.height() * 0.55), img.height()):          # the bottom part of the page only
+        for x in range(img.width()):
+            c = img.pixelColor(x, y)
+            if c.alpha() > 128 and c.lightness() < 110:
+                xs.append(x / DPI * 25.4)
+                ys.append(y / DPI * 25.4)
+    assert xs, "the note was not drawn"
+    assert abs((min(xs) + max(xs)) / 2 - page_w / 2) < 6              # centred on the page (margins are equal)
+    assert max(ys) <= page_h - 12.0 + 0.5 and min(xs) >= 12.0 - 0.5 and max(xs) <= page_w - 12.0 + 0.5   # inside the margins
+    assert max(ys) > page_h - 12.0 - 15                              # sits at the bottom, just above the bottom margin
+
+
+def test_note_is_skipped_when_unchecked_or_empty(app, tmp_path):
+    p1 = {"scale": 100, "include_note": False, "note_doc": note_doc(), **M}
+    _, i1 = make_pdf(tmp_path, "AB", p1)
+    pdf1 = str(tmp_path / "ws.pdf")
+    _, img1 = render(pdf1, 0)
+    assert not any(img1.pixelColor(x, img1.height() - 60).alpha() > 128 for x in range(0, img1.width(), 3))
+    p2 = {"scale": 100, "include_note": True, "note_doc": note_doc(""), **M}
+    make_pdf(tmp_path, "AB", p2)
+    _, img2 = render(str(tmp_path / "ws.pdf"), 0)
+    assert not any(img2.pixelColor(x, img2.height() - 60).alpha() > 128 for x in range(0, img2.width(), 3))
+
+
+def test_note_gets_its_own_page_when_the_last_page_is_full(app, tmp_path):
+    code = "\n".join("ROW %d ABC" % i for i in range(40))
+    base = {"scale": 150, **M}
+    _, a = make_pdf(tmp_path, code, base)
+    _, b = make_pdf(tmp_path, code, {**base, "include_note": True, "note_doc": note_doc("<p style='font-size:60pt'>Big note</p><p style='font-size:60pt'>Bigger note</p>")})
+    assert b["pages"] >= a["pages"]

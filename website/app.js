@@ -522,7 +522,8 @@
   function openPreview() {
     var code = cracking ? input.value : output.value, plain = cracking ? output.value : input.value;
     if (!code.trim()) { toast('Type a message first, then press Preview.'); input.focus(); return; }
-    TAGWorksheet.open({ code: code, plain: plain, keyLine: keyLine() }, styleNow());
+    var nb = $('note'), hasNote = !!(nb.innerText.trim() || nb.querySelector('img'));
+    TAGWorksheet.open({ code: code, plain: plain, keyLine: keyLine(), note: hasNote ? nb.innerHTML : '', hasNote: hasNote }, styleNow());
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(styleChanged);
   }
   function closePreview() { TAGWorksheet.close(); $('previewBtn').focus(); }

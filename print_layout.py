@@ -111,8 +111,12 @@ def paginate(heights, first_avail: float, avail: float):
 
 
 def build(code: str, plain: str, include_plain: bool, add_lines: bool, scale: float, width_ratio: float, cap_ratio: float,
-          page: str, landscape: bool, top: float, bottom: float, left: float, right: float, header_h: float):
-    """Everything the printer (or the on-page preview) needs: rows, their heights and the page breaks."""
+          page: str, landscape: bool, top: float, bottom: float, left: float, right: float, header_h: float,
+          footer_h: float = 0.0):
+    """Everything the printer (or the on-page preview) needs: rows, their heights and the page breaks.
+
+    footer_h > 0 reserves room for the personal note at the bottom of the LAST page; if the last page is too full for it,
+    the note gets a page of its own (an empty list at the end of `pages`)."""
     m = metrics(scale, width_ratio, cap_ratio)
     pw, ph = printable(page, landscape, top, bottom, left, right)
     cols = cols_for(pw, m["cell_w"])
@@ -123,5 +127,9 @@ def build(code: str, plain: str, include_plain: bool, add_lines: bool, scale: fl
     heights = [m["pair_h"] if (r["kind"] == "code" and add_lines) else m["code_h"] for r in rows]
     gap = m["code_h"] * 0.5
     pages = paginate(heights, max(0.0, ph - header_h - gap), ph)
+    if footer_h > 0:
+        used = sum(heights[i] for i in pages[-1]) + (header_h + gap if len(pages) == 1 else 0.0)
+        if used + footer_h > ph + EPS:
+            pages.append([])
     return {"metrics": m, "cols": cols, "printable_w": pw, "printable_h": ph, "rows": rows,
             "heights": [r4(h) for h in heights], "pages": pages}

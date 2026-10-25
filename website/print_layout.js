@@ -61,7 +61,8 @@ var TagLayout = (function () {
     pages.push(cur);
     return pages;
   }
-  function build(code, plain, includePlain, addLines, scale, widthRatio, capRatio, page, landscape, top, bottom, left, right, headerH) {
+  function build(code, plain, includePlain, addLines, scale, widthRatio, capRatio, page, landscape, top, bottom, left, right, headerH, footerH) {
+    footerH = footerH || 0;
     var m = metrics(scale, widthRatio, capRatio);
     var p = printable(page, landscape, top, bottom, left, right), pw = p[0], ph = p[1];
     var cols = colsFor(pw, m.cell_w);
@@ -73,6 +74,11 @@ var TagLayout = (function () {
     var heights = rows.map(function (r) { return (r.kind === 'code' && addLines) ? m.pair_h : m.code_h; });
     var gap = m.code_h * 0.5;
     var pages = paginate(heights, Math.max(0.0, ph - headerH - gap), ph);
+    if (footerH > 0) {
+      var last = pages[pages.length - 1], used = pages.length === 1 ? headerH + gap : 0.0;
+      last.forEach(function (i) { used += heights[i]; });
+      if (used + footerH > ph + EPS) pages.push([]);
+    }
     return { metrics: m, cols: cols, printable_w: pw, printable_h: ph, rows: rows, heights: heights.map(r4), pages: pages };
   }
   return { TAB_WIDTH: TAB_WIDTH, normalize: normalize, isLetter: isLetter, splitRows: splitRows, cells: cells, longestLine: longestLine,
