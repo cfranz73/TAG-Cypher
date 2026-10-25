@@ -1,56 +1,54 @@
-/* TAG Cypher - answer-line worksheet (on-page print preview). Mirror of the desktop app's worksheet.py.
-   The pages built here ARE what the browser prints (@media print shows only them), so preview and print cannot drift.
-   Layout maths comes from print_layout.js, the same rules the app uses (tests/vectors.json). */
+/* TAG Cypher - the Preview: the Secret Code on a background picture, with an answer line under every letter.
+   Mirror of the desktop app's preview.py / worksheet.py. The pages built here ARE what the browser prints
+   (@media print shows only them), so the preview and the print cannot drift.
+   Layout maths comes from print_layout.js, the same rules the app uses (tests/vectors.json).
+   app.js owns the font, colour, background and orientation controls and hands them over with update(). */
 var TAGWorksheet = (function () {
   'use strict';
   var KEY = 'tagcypher-ws';
-  var MONO = 'Consolas, "Courier New", monospace';
-  var DEFAULTS = { add_lines: true, include_plain: false, scale: 100, top: 12, bottom: 12, left: 12, right: 12, page: 'letter', landscape: false };
+  var DEFAULTS = { add_lines: true, include_plain: false, scale: 100, top: 25, bottom: 25, left: 25, right: 25, page: 'letter' };
   var MM_PX = 96 / 25.4;
-  var TITLE = 'TAG Cypher Secret Message';
 
   function $(id) { return document.getElementById(id); }
   function load() { try { var o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; return { cur: o.cur || {}, presets: o.presets || {}, last: o.last || '' }; } catch (e) { return { cur: {}, presets: {}, last: '' }; } }
   var store = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
 
-  var data = { code: '', plain: '', keyLine: '' }, bgUrl = '', timer = 0, ratioCache = null;
+  var data = { code: '', plain: '', keyLine: '' };
+  var style = { family: 'Consolas', color: '#3b1f0a', bg: null, landscape: false };
+  var scanUrl = '', timer = 0, ratioCache = {};
 
-  // advance width and capital height of the print font, per em (measured from the real font, like the app does)
+  // advance width and capital height of the letter font, per em (measured from the real font, like the app does)
   function ratios() {
-    if (ratioCache) return ratioCache;
+    var fam = style.family;
+    if (ratioCache[fam]) return ratioCache[fam];
     var wr = 0.6, cr = 0.7;
     try {
       var ctx = document.createElement('canvas').getContext('2d');
-      ctx.font = '1000px ' + MONO;
-      var w = ctx.measureText('M').width / 1000; if (w > 0.3 && w < 1) wr = w;
+      ctx.font = '1000px "' + fam + '", monospace';
+      var w = ctx.measureText('M').width / 1000; if (w > 0.3 && w < 1.2) wr = w;
       var a = ctx.measureText('H').actualBoundingBoxAscent / 1000; if (a > 0.3 && a < 1) cr = a;
     } catch (e) {}
-    ratioCache = [wr, cr];
-    return ratioCache;
+    ratioCache[fam] = [wr, cr];
+    return ratioCache[fam];
   }
 
   function params() {
     return {
       add_lines: $('wsLines').checked, include_plain: $('wsPlain').checked, scale: +$('wsScaleNum').value || 100,
       top: +$('wsTop').value || 0, bottom: +$('wsBottom').value || 0, left: +$('wsLeft').value || 0, right: +$('wsRight').value || 0,
-      page: $('wsPage').value, landscape: $('wsLandscape').getAttribute('aria-pressed') === 'true'
+      page: $('wsPage').value, landscape: !!style.landscape
     };
   }
   function setParams(p) {
     $('wsLines').checked = !!p.add_lines; $('wsPlain').checked = !!p.include_plain;
     setScale(p.scale, true);
     $('wsTop').value = p.top; $('wsBottom').value = p.bottom; $('wsLeft').value = p.left; $('wsRight').value = p.right;
-    $('wsPage').value = p.page; setOrientation(!!p.landscape, true);
+    $('wsPage').value = p.page;
   }
   function setScale(v, quiet) {
     v = Math.max(50, Math.min(200, Math.round(+v || 100)));
     $('wsScale').value = v; $('wsScaleNum').value = v;
-    if (!quiet) changed();
-  }
-  function setOrientation(land, quiet) {
-    $('wsPortrait').setAttribute('aria-pressed', String(!land));
-    $('wsLandscape').setAttribute('aria-pressed', String(land));
     if (!quiet) changed();
   }
   function changed() {
@@ -66,32 +64,41 @@ var TAGWorksheet = (function () {
   }
   function mm(v) { return v + 'mm'; }
 
-  // header: title + key line, measured in a hidden copy so pagination knows how much room page 1 has
-  function makeHeader(m, pw) {
+  // key line only (two lines: the key, then the explanation); measured in a hidden copy so pagination knows how much room page 1 has
+  function makeHeader(pw) {
     var h = el('div', 'ws-head', 'width:' + mm(pw));
-    var t = el('div', 'ws-title'); t.textContent = TITLE;
-    var k = el('div', 'ws-key'); k.textContent = data.keyLine;
-    h.appendChild(t); h.appendChild(k);
+    var k = el('div', 'ws-key'); k.textContent = data.keyLine.replace(' (', '\n(');
+    h.appendChild(k);
     return h;
   }
-  function setVars(node, m) {
+  function setVars(node, m, p) {
     node.style.setProperty('--em', mm(m.em)); node.style.setProperty('--cw', mm(m.cell_w));
     node.style.setProperty('--code-h', mm(m.code_h)); node.style.setProperty('--write-h', mm(m.write_h));
     node.style.setProperty('--tick', mm(Math.min(m.write_h * 0.35, 1.6)));
-    node.style.setProperty('--line-w', mm(Math.max(0.2, 0.3 * params().scale / 100)));
+    node.style.setProperty('--line-w', mm(Math.max(0.2, 0.3 * p.scale / 100)));
+    node.style.setProperty('--ink', style.color);
+    node.style.setProperty('--font', '"' + style.family + '", monospace');
+  }
+
+  // the @page rule makes the browser's own print (Print button or Ctrl+P) use the paper size and orientation shown here
+  function pageStyle(p) {
+    var st = $('pageStyle');
+    if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
+    st.textContent = '@page { size: ' + (p.page === 'a4' ? 'A4' : 'letter') + ' ' + (p.landscape ? 'landscape' : 'portrait') + '; margin: 0; }';
   }
 
   function render() {
+    if ($('preview').hidden) return;
     var p = params(), rr = ratios(), wr = rr[0], cr = rr[1];
     var m = TagLayout.metrics(p.scale, wr, cr);
     var pr = TagLayout.printable(p.page, p.landscape, p.top, p.bottom, p.left, p.right), pw = pr[0];
     var sz = TagLayout.pageSize(p.page, p.landscape);
-
     pageStyle(p);
+
     var host = $('wsPages'); host.innerHTML = '';
-    var probe = el('div', 'ws-page ws-probe'); setVars(probe, m);
+    var probe = el('div', 'ws-page ws-probe'); setVars(probe, m, p);
     probe.style.cssText += ';position:absolute;visibility:hidden;left:-9999px;top:0;width:' + mm(pw);
-    var hd = makeHeader(m, pw); probe.appendChild(hd); host.appendChild(probe);
+    var hd = makeHeader(pw); probe.appendChild(hd); host.appendChild(probe);
     var headerH = hd.getBoundingClientRect().height / MM_PX;
     host.removeChild(probe);
 
@@ -99,10 +106,15 @@ var TAGWorksheet = (function () {
                               p.top, p.bottom, p.left, p.right, headerH);
     lay.pages.forEach(function (idxs, pi) {
       var page = el('section', 'ws-page', 'width:' + mm(sz[0]) + ';height:' + mm(sz[1]));
-      setVars(page, m);
-      if (bgUrl) { var bg = el('img', 'ws-bg'); bg.src = bgUrl; bg.alt = ''; page.appendChild(bg); }
+      setVars(page, m, p);
+      if (style.bg) {                                    // the background picture (printed); turned on its side for landscape
+        var bg = el('img', 'ws-bg'); bg.src = style.bg.file; bg.alt = '';
+        if (p.landscape) bg.style.cssText = 'width:' + mm(sz[1]) + ';height:' + mm(sz[0]) + ';left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)';
+        page.appendChild(bg);
+      }
+      if (scanUrl) { var sc = el('img', 'ws-scan'); sc.src = scanUrl; sc.alt = ''; page.appendChild(sc); }   // preview only: never printed
       var box = el('div', 'ws-content', 'left:' + mm(p.left) + ';top:' + mm(p.top) + ';width:' + mm(pw));
-      if (pi === 0) { box.appendChild(makeHeader(m, pw)); box.appendChild(el('div', 'ws-gap', 'height:' + mm(m.code_h * 0.5))); }
+      if (pi === 0) { box.appendChild(makeHeader(pw)); box.appendChild(el('div', 'ws-gap', 'height:' + mm(m.code_h * 0.5))); }
       idxs.forEach(function (ri) {
         var row = lay.rows[ri];
         var rowEl = el('div', 'ws-row ' + row.kind + (row.cont ? ' cont' : ''), 'height:' + mm(lay.heights[ri]));
@@ -135,9 +147,9 @@ var TAGWorksheet = (function () {
   }
 
   function fit() {
-    var p = params(), wr = ratios()[0], cr = ratios()[1];
+    var p = params(), r = ratios();
     var pr = TagLayout.printable(p.page, p.landscape, p.top, p.bottom, p.left, p.right);
-    setScale(TagLayout.fitScale(TagLayout.longestLine(data.code), pr[0], TagLayout.metrics(100, wr, cr).cell_w));
+    setScale(TagLayout.fitScale(TagLayout.longestLine(data.code), pr[0], TagLayout.metrics(100, r[0], r[1]).cell_w));
   }
 
   function refreshPresets(select) {
@@ -149,24 +161,19 @@ var TAGWorksheet = (function () {
     sel.value = store.presets[select] ? select : '';
   }
 
-  function open(d) {
+  function open(d, st) {
     data = d;
-    var cur = Object.assign({}, DEFAULTS, store.cur);
-    setParams(cur);
+    if (st) style = Object.assign(style, st);
+    setParams(Object.assign({}, DEFAULTS, store.cur));
     refreshPresets(store.last);
-    $('wsPanel').hidden = false;
+    $('preview').hidden = false;
     document.body.classList.add('ws-open');
     render();
-    $('wsPrint').focus();
+    $('printBtn').focus();
   }
-  function close() { $('wsPanel').hidden = true; document.body.classList.remove('ws-open'); }
-
-  // the browser's own print (Print button or Ctrl+P) uses this @page, so paper size and orientation match the preview
-  function pageStyle(p) {
-    var st = $('pageStyle');
-    if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
-    st.textContent = '@page { size: ' + (p.page === 'a4' ? 'A4' : 'letter') + ' ' + (p.landscape ? 'landscape' : 'portrait') + '; margin: 0; }';
-  }
+  function close() { $('preview').hidden = true; document.body.classList.remove('ws-open'); }
+  // app.js calls this when the font, colour, background or orientation changes
+  function update(st) { style = Object.assign(style, st); if (!$('preview').hidden) { clearTimeout(timer); timer = setTimeout(render, 30); } }
   function print() { pageStyle(params()); window.print(); }
 
   function init() {
@@ -174,8 +181,6 @@ var TAGWorksheet = (function () {
     $('wsScale').addEventListener('input', function () { setScale(this.value); });
     $('wsScaleNum').addEventListener('input', function () { if (this.value !== '') setScale(this.value); });
     $('wsScaleNum').addEventListener('change', function () { setScale(this.value); });
-    $('wsPortrait').addEventListener('click', function () { setOrientation(false); });
-    $('wsLandscape').addEventListener('click', function () { setOrientation(true); });
     $('wsFit').addEventListener('click', fit);
     $('wsPreset').addEventListener('change', function () {
       var n = this.value; store.last = n; save();
@@ -198,17 +203,13 @@ var TAGWorksheet = (function () {
     $('wsBgBtn').addEventListener('click', function () { $('wsBgFile').click(); });
     $('wsBgFile').addEventListener('change', function () {
       var f = this.files && this.files[0]; if (!f) return;
-      if (bgUrl) URL.revokeObjectURL(bgUrl);
-      bgUrl = URL.createObjectURL(f); this.value = ''; render();
+      if (scanUrl) URL.revokeObjectURL(scanUrl);
+      scanUrl = URL.createObjectURL(f); this.value = ''; render();
     });
-    $('wsBgClear').addEventListener('click', function () { if (bgUrl) URL.revokeObjectURL(bgUrl); bgUrl = ''; render(); });
-    $('wsPrint').addEventListener('click', print);
-    $('wsClose').addEventListener('click', close);
-    $('wsPanel').addEventListener('click', function (e) { if (e.target === this) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('wsPanel').hidden && $('colorDlg').hidden) close(); });
-    window.addEventListener('resize', function () { if (!$('wsPanel').hidden) render(); });
+    $('wsBgClear').addEventListener('click', function () { if (scanUrl) URL.revokeObjectURL(scanUrl); scanUrl = ''; render(); });
+    window.addEventListener('resize', function () { if (!$('preview').hidden) render(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
-  return { open: open, close: close };
+  return { open: open, close: close, update: update, print: print };
 })();

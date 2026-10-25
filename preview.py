@@ -1,22 +1,23 @@
-"""Preview of the Secret Code on a background picture, with font / size / colour / background / orientation choices and printing."""
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import (
-    QColor, QFont, QFontDatabase, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTransform,
-)
-from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+"""The Preview: the Secret Code on a background picture with an answer line under every letter, and the only print window.
+
+Every option lives here: font, letter colour, background picture, paper size and orientation, size, margins, answer lines,
+the plain message, saved settings, a paper scan (preview only), Print and Save as PDF. The preview widget, the real print and
+the PDF all go through worksheet.paint_worksheet, so they cannot drift apart.
+"""
+from PySide6.QtCore import QMarginsF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QImage, QPageLayout, QPageSize, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewWidget
 from PySide6.QtWidgets import (
-    QButtonGroup, QColorDialog, QComboBox, QDialog, QFontComboBox, QHBoxLayout, QLabel, QPushButton, QSpinBox,
-    QToolButton, QVBoxLayout, QWidget,
+    QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFontComboBox, QGridLayout, QHBoxLayout,
+    QInputDialog, QLabel, QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget,
 )
 
 import backgrounds
+import print_layout as L
 import theme
+import worksheet as W
 
-SHORT_SIDE = 612.0  # the page's short side is laid out as 612 units; font sizes are in these units
-MARGIN_X, MARGIN_Y = 95.0, 105.0
 CONTROL_H = 34      # every button / box in the Preview window is this tall
-
-KEY_FONT = "Comic Sans MS"  # the Secret Key line is always Comic Sans
 
 DIALOG_STYLE = f"""
 QPushButton#pv, QToolButton#pv {{ min-height: {CONTROL_H}px; max-height: {CONTROL_H}px; padding: 0 14px; font-size: 11pt;
@@ -26,12 +27,19 @@ QPushButton#pv:checked, QToolButton#pv:checked {{ background: #d28bff; }}
 QPushButton#pv[primary="true"] {{ background: #7b2fd0; }}
 QPushButton#pv[primary="true"]:hover {{ background: #9a4cf0; }}
 QToolButton#pv {{ padding: 0 10px; }}
+QLabel {{ font-size: 11pt; }}
+QSlider::groove:horizontal {{ height: 6px; background: #3a2060; border-radius: 3px; }}
+QSlider::handle:horizontal {{ background: #b44cff; width: 18px; margin: -6px 0; border-radius: 9px; }}
+QDoubleSpinBox, QSpinBox, QComboBox {{ background: #0b0910; color: #e9d8ff; border: 2px solid #8a3fc4;
+    border-radius: 8px; padding: 0 6px; font-size: 11pt; }}
+QScrollArea {{ border: none; }}
 """
 
 _pixmaps = {}
 
 
 def load_bg(path: str, landscape: bool = False) -> QPixmap:
+    """A background picture, turned on its side for a landscape page."""
     key = (path, landscape)
     if key not in _pixmaps:
         pm = QPixmap(path)
@@ -41,53 +49,6 @@ def load_bg(path: str, landscape: bool = False) -> QPixmap:
     return _pixmaps[key]
 
 
-def page_size(bg: QPixmap):
-    """(width, height) of the page in layout units; the short side is always SHORT_SIDE."""
-    if bg.isNull():
-        return SHORT_SIDE, SHORT_SIDE * 1.25
-    if bg.width() <= bg.height():
-        return SHORT_SIDE, SHORT_SIDE * bg.height() / bg.width()
-    return SHORT_SIDE * bg.width() / bg.height(), SHORT_SIDE
-
-
-def paint_scroll(p: QPainter, bg: QPixmap, code: str, key_line: str, family: str, size: float, color: QColor):
-    """Paint the page into (0,0)-page_size(bg) logical units."""
-    key_line = key_line.replace(" (", "\n(")  # the explanation goes on its own line
-    pw, ph = page_size(bg)
-    if bg.isNull():
-        p.fillRect(QRectF(0, 0, pw, ph), QColor("#f0d9a0"))
-    else:
-        p.drawPixmap(QRectF(0, 0, pw, ph), bg, QRectF(bg.rect()))
-    area = QRectF(MARGIN_X, MARGIN_Y, pw - 2 * MARGIN_X, ph - 2 * MARGIN_Y)
-    flags = int(Qt.AlignCenter | Qt.TextWordWrap)
-    p.setPen(color)
-
-    def layout(sz):
-        f1 = QFont(family)
-        f1.setPixelSize(max(4, int(sz)))
-        f1.setBold(True)
-        f2 = QFont(KEY_FONT)
-        f2.setPixelSize(max(4, int(sz * 0.45)))
-        p.setFont(f1)
-        b1 = p.boundingRect(QRectF(0, 0, area.width(), 10000), flags, code)
-        p.setFont(f2)
-        b2 = p.boundingRect(QRectF(0, 0, area.width(), 10000), flags, key_line)
-        return f1, f2, b1.height(), b2.height()
-
-    sz = size
-    f1, f2, h1, h2 = layout(sz)
-    gap = sz * 0.5
-    while h1 + gap + h2 > area.height() and sz > 8:  # shrink to fit the page
-        sz -= 2
-        f1, f2, h1, h2 = layout(sz)
-        gap = sz * 0.5
-    top = area.top() + (area.height() - (h1 + gap + h2)) / 2
-    p.setFont(f1)
-    p.drawText(QRectF(area.left(), top, area.width(), h1), flags, code)
-    p.setFont(f2)
-    p.drawText(QRectF(area.left(), top + h1 + gap, area.width(), h2), flags, key_line)
-
-
 def orientation_icon(landscape: bool) -> QIcon:
     pm = QPixmap(48, 48)
     pm.fill(Qt.transparent)
@@ -95,77 +56,59 @@ def orientation_icon(landscape: bool) -> QIcon:
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(QPen(QColor("#ffffff"), 3.5))
     p.setBrush(Qt.NoBrush)
-    r = QRectF(5, 12, 38, 24) if landscape else QRectF(12, 5, 24, 38)
-    p.drawRoundedRect(r, 4, 4)
+    from PySide6.QtCore import QRectF
+    p.drawRoundedRect(QRectF(5, 12, 38, 24) if landscape else QRectF(12, 5, 24, 38), 4, 4)
     p.end()
     return QIcon(pm)
 
 
-class ScrollView(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.code = self.key_line = ""
-        self.bg = QPixmap()
-        self.family, self.size, self.color = "Georgia", 36, QColor("#3b1f0a")
-        self.setMinimumSize(320, 320)
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.setRenderHint(QPainter.TextAntialiasing)
-        pw, ph = page_size(self.bg)
-        s = min(self.width() / pw, self.height() / ph)
-        p.translate((self.width() - pw * s) / 2, (self.height() - ph * s) / 2)
-        p.scale(s, s)
-        paint_scroll(p, self.bg, self.code, self.key_line, self.family, self.size, self.color)
+def _plain_icon() -> QIcon:
+    pm = QPixmap(68, 84)
+    pm.fill(QColor("#ffffff"))
+    return QIcon(pm)
 
 
 class PreviewDialog(QDialog):
-    def __init__(self, parent, code, key_line, settings):
+    def __init__(self, parent, code: str, plain: str, key_line: str, settings: dict):
         super().__init__(parent)
         self.setWindowTitle("Preview")
-        self.resize(940, 900)
+        self.resize(1240, 860)
         self.setStyleSheet(theme.style(DIALOG_STYLE))
-        self.view = ScrollView()
-        self.view.code, self.view.key_line = code, key_line
-        self.landscape = bool(settings.get("preview_landscape", False))
+        self.code, self.plain, self.key_line = code, plain, key_line
+        ws = settings.get("worksheet", {})
+        self.presets = dict(ws.get("presets", {}))
+        self.last_preset = ws.get("last_preset", "")
+        self.scan = QImage()
+        self._landscape = bool(settings.get("preview_landscape", False))
+        self._color = QColor(settings.get("preview_color", "#3b1f0a"))
 
+        # ---- look: font, letter colour, background picture
         families = set(QFontDatabase.families())
         fam = settings.get("preview_font")
         if fam not in families:
-            fam = next((f for f in ("Segoe Script", "Lucida Handwriting", "Georgia", "Times New Roman") if f in families),
-                       next(iter(families), "Arial"))
-        self.view.family = fam
-        self.view.size = int(settings.get("preview_size", 36))
-        self.view.color = QColor(settings.get("preview_color", "#3b1f0a"))
-
+            fam = W.mono_family()
         self.font_box = QFontComboBox()
         self.font_box.setCurrentFont(QFont(fam))
-        self.font_box.setToolTip("Pick any font on your computer")
-        self.size_box = QSpinBox()
-        self.size_box.setRange(10, 120)
-        self.size_box.setValue(self.view.size)
-        self.size_box.setToolTip("How big the letters are")
+        self.font_box.setToolTip("Pick any font on your computer (a plain, even font like Consolas lines up best)")
         self.color_btn = QPushButton("Color")
         self.color_btn.setObjectName("pv")
-        self.color_btn.setToolTip("Pick the color of the letters")
+        self.color_btn.setToolTip("Pick the color of the letters and lines")
         self._paint_swatch()
 
-        # Background list: every art/output_###.png (the list is built from the art folder each time it opens)
+        # the list is built from the art folder each time the window opens: art/output_###.png
         self.bg_box = QComboBox()
         self.bg_box.setIconSize(QSize(24, 30))
-        self.bg_box.setMinimumWidth(180)
+        self.bg_box.setMinimumWidth(150)
         self.bg_box.setToolTip("Pick a background picture")
+        self.bg_box.addItem(_plain_icon(), "No background", ("", ""))
         for num, name, path in backgrounds.list_backgrounds():
             pm = load_bg(path)
             icon = QIcon(pm.scaledToWidth(68, Qt.SmoothTransformation)) if not pm.isNull() else QIcon()
             self.bg_box.addItem(icon, f"Background {num}", (name, path))
         self.bg_box.view().setIconSize(QSize(34, 42))
-        up = QToolButton()
+        up, down = QToolButton(), QToolButton()
         up.setText("▲")
         up.setToolTip("Previous background")
-        down = QToolButton()
         down.setText("▼")
         down.setToolTip("Next background")
         for b in (up, down):
@@ -173,119 +116,321 @@ class PreviewDialog(QDialog):
             b.setFocusPolicy(Qt.NoFocus)
         up.clicked.connect(lambda: self._step_bg(-1))
         down.clicked.connect(lambda: self._step_bg(1))
-        for w in (self.font_box, self.size_box, self.bg_box):
-            w.setFixedHeight(CONTROL_H)
         saved = settings.get("preview_bg")
-        idx = next((i for i in range(self.bg_box.count()) if self.bg_box.itemData(i)[0] == saved), 0)
+        if saved is None:
+            idx = 1 if self.bg_box.count() > 1 else 0          # first run: the first picture
+        else:
+            idx = next((i for i in range(self.bg_box.count()) if self.bg_box.itemData(i)[0] == saved), 0)
         self.bg_box.setCurrentIndex(idx)
 
-        # Portrait / landscape (icons only)
-        self.portrait_btn = QToolButton()
-        self.landscape_btn = QToolButton()
+        # ---- page, size, margins
+        self.page_box = QComboBox()
+        self.page_box.addItem("Letter", "letter")
+        self.page_box.addItem("A4", "a4")
+        self.page_box.setCurrentIndex(1 if ws.get("page") == "a4" else 0)
+        self.portrait_btn, self.landscape_btn = QToolButton(), QToolButton()
         for b, land, tip in ((self.portrait_btn, False, "Portrait (tall page)"), (self.landscape_btn, True, "Landscape (wide page)")):
             b.setObjectName("pv")
             b.setIcon(orientation_icon(land))
             b.setIconSize(QSize(22, 22))
             b.setCheckable(True)
+            b.setAutoExclusive(True)
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.NoFocus)
-        grp = QButtonGroup(self)
-        grp.setExclusive(True)
-        grp.addButton(self.portrait_btn)
-        grp.addButton(self.landscape_btn)
-        (self.landscape_btn if self.landscape else self.portrait_btn).setChecked(True)
-        self.landscape_btn.toggled.connect(self._set_orientation)
+        (self.landscape_btn if self._landscape else self.portrait_btn).setChecked(True)
 
-        printb = QPushButton("Print")
-        printb.setObjectName("pv")
-        printb.setProperty("primary", True)
-        printb.setToolTip("Print this page")
-        close = QPushButton("Close")
-        close.setObjectName("pv")
-        for b in (printb, close):
-            b.setFixedWidth(100)
-        self._set_bg()
+        self.scale_slider = QSlider(Qt.Horizontal)
+        self.scale_slider.setRange(L.MIN_SCALE, L.MAX_SCALE)
+        self.scale_spin = QSpinBox()
+        self.scale_spin.setRange(L.MIN_SCALE, L.MAX_SCALE)
+        self.scale_spin.setSuffix(" %")
+        self.fit_btn = QPushButton("Fit to width")
+        self.fit_btn.setObjectName("pv")
+        self.fit_btn.setToolTip("Pick the biggest size where your longest line fits on the page")
 
-        self.font_box.currentFontChanged.connect(self._changed)
-        self.size_box.valueChanged.connect(self._changed)
-        self.color_btn.clicked.connect(self._pick_color)
-        self.bg_box.currentIndexChanged.connect(self._set_bg)
-        printb.clicked.connect(self._print)
-        close.clicked.connect(self.accept)
+        self.margins = {}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        for i, (key, label) in enumerate((("top", "Top"), ("bottom", "Bottom"), ("left", "Left"), ("right", "Right"))):
+            sp = QDoubleSpinBox()
+            sp.setRange(0.0, 80.0)
+            sp.setSingleStep(0.5)
+            sp.setDecimals(1)
+            sp.setSuffix(" mm")
+            sp.setMinimumWidth(130)
+            sp.setValue(float(ws.get(key, W.DEFAULTS[key])))
+            sp.setFixedHeight(CONTROL_H)
+            sp.setToolTip(f"{label} margin: how far the writing starts from the paper edge")
+            self.margins[key] = sp
+            grid.addWidget(QLabel(label), i, 0)
+            grid.addWidget(sp, i, 1)
 
+        self.lines_chk = QCheckBox("Add answer lines")
+        self.lines_chk.setChecked(bool(ws.get("add_lines", W.DEFAULTS["add_lines"])))
+        self.lines_chk.setToolTip("Draw a line under every letter so you can write the answer")
+        self.plain_chk = QCheckBox("Include my Secret Code?")
+        self.plain_chk.setChecked(bool(ws.get("include_plain", W.DEFAULTS["include_plain"])))
+        self.plain_chk.setToolTip("Also print the readable message under the code (no answer lines)")
+
+        self.preset_box = QComboBox()
+        self.preset_box.setToolTip("Saved size and margins, for example one for each pre-printed paper")
+        save_btn, del_btn = QPushButton("Save as…"), QPushButton("Delete")
+        for b in (save_btn, del_btn):
+            b.setObjectName("pv")
+        save_btn.setToolTip("Remember the current size and margins under a name")
+        del_btn.setToolTip("Forget the chosen preset")
+        scan_btn, scan_clear = QPushButton("Load picture (preview only)…"), QPushButton("Remove")
+        for b in (scan_btn, scan_clear):
+            b.setObjectName("pv")
+        scan_btn.setToolTip("Show a scan of your pre-printed paper under the preview to line things up. It is never printed.")
+        print_btn, pdf_btn, close_btn = QPushButton("Print"), QPushButton("Save as PDF"), QPushButton("Close")
+        for b in (print_btn, pdf_btn, close_btn):
+            b.setObjectName("pv")
+        print_btn.setProperty("primary", True)
+        print_btn.setToolTip("Print this page")
+        for w in (self.font_box, self.page_box, self.scale_spin, self.preset_box, self.bg_box):
+            w.setFixedHeight(CONTROL_H)
+
+        # ---- layout: controls on the left (scrolls if the window is short), the page preview on the right
+        side = QVBoxLayout()
+        side.setSpacing(8)
+
+        def heading(text):
+            lab = QLabel(text)
+            lab.setStyleSheet("font-weight: 700; color: #c98bff;")
+            return lab
+
+        side.addWidget(heading("Look"))
+        side.addWidget(self.font_box)
+        side.addWidget(self.color_btn)
         row = QHBoxLayout()
-        for w in (QLabel("Font"), self.font_box, QLabel("Size"), self.size_box, self.color_btn,
-                  QLabel("Background"), self.bg_box, up, down):
-            row.addWidget(w)
-        row.setStretch(1, 1)
-        bottom = QHBoxLayout()
-        bottom.addStretch()
-        bottom.addWidget(self.portrait_btn)
-        bottom.addWidget(self.landscape_btn)
-        bottom.addSpacing(8)
-        bottom.addWidget(printb)
-        bottom.addWidget(close)
-        lay = QVBoxLayout(self)
-        lay.addLayout(row)
-        lay.addWidget(self.view, 1)
-        lay.addLayout(bottom)
+        row.addWidget(self.bg_box, 1)
+        row.addWidget(up)
+        row.addWidget(down)
+        side.addLayout(row)
+        side.addWidget(heading("Page"))
+        row = QHBoxLayout()
+        row.addWidget(self.page_box, 1)
+        row.addWidget(self.portrait_btn)
+        row.addWidget(self.landscape_btn)
+        side.addLayout(row)
+        side.addWidget(heading("Size"))
+        row = QHBoxLayout()
+        row.addWidget(self.scale_slider, 1)
+        row.addWidget(self.scale_spin)
+        side.addLayout(row)
+        side.addWidget(self.fit_btn)
+        side.addWidget(heading("Margins"))
+        side.addLayout(grid)
+        side.addWidget(self.lines_chk)
+        side.addWidget(self.plain_chk)
+        side.addWidget(heading("Saved settings"))
+        side.addWidget(self.preset_box)
+        row = QHBoxLayout()
+        row.addWidget(save_btn)
+        row.addWidget(del_btn)
+        side.addLayout(row)
+        side.addWidget(heading("Paper picture"))
+        side.addWidget(scan_btn)
+        side.addWidget(scan_clear)
+        side.addStretch()
+        side_w = QWidget()
+        side_w.setLayout(side)
+        scroll = QScrollArea()
+        scroll.setWidget(side_w)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(330)
+        left = QVBoxLayout()
+        left.addWidget(scroll, 1)
+        left.addWidget(print_btn)
+        left.addWidget(pdf_btn)
+        left.addWidget(close_btn)
+
+        self.printer = QPrinter(QPrinter.ScreenResolution)
+        W.configure_printer(self.printer, self.page_box.currentData(), self._landscape)
+        self.preview = QPrintPreviewWidget(self.printer)
+        self.preview.paintRequested.connect(lambda pr: self._paint(pr, preview=True))
+        lay = QHBoxLayout(self)
+        lay.addLayout(left)
+        lay.addWidget(self.preview, 1)
+
+        # ---- starting values and wiring
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(90)
+        self.timer.timeout.connect(self._update_preview)
+        self._set_scale(int(ws.get("scale", W.DEFAULTS["scale"])))
+        self._refresh_presets(self.last_preset)
+        self.scale_slider.valueChanged.connect(self._set_scale)
+        self.scale_spin.valueChanged.connect(self._set_scale)
+        for sp in self.margins.values():
+            sp.valueChanged.connect(self._changed)
+        self.font_box.currentFontChanged.connect(self._changed)
+        self.bg_box.currentIndexChanged.connect(self._changed)
+        self.page_box.currentIndexChanged.connect(self._changed)
+        self.landscape_btn.toggled.connect(self._orientation_changed)
+        self.lines_chk.toggled.connect(self._changed)
+        self.plain_chk.toggled.connect(self._changed)
+        self.color_btn.clicked.connect(self._pick_color)
+        self.fit_btn.clicked.connect(self.fit_to_width)
+        self.preset_box.activated.connect(self._preset_chosen)
+        save_btn.clicked.connect(self._save_preset)
+        del_btn.clicked.connect(self._delete_preset)
+        scan_btn.clicked.connect(self._load_scan)
+        scan_clear.clicked.connect(self._clear_scan)
+        print_btn.clicked.connect(self.print_now)
+        pdf_btn.clicked.connect(self.save_pdf)
+        close_btn.clicked.connect(self.accept)
+        QTimer.singleShot(0, self._first_show)
+
+    # ---- state
+    def landscape(self) -> bool:
+        return self.landscape_btn.isChecked()
+
+    def params(self) -> dict:
+        data = self.bg_box.currentData()
+        bg = load_bg(data[1], self.landscape()) if data and data[1] else None
+        return {"add_lines": self.lines_chk.isChecked(), "include_plain": self.plain_chk.isChecked(),
+                "scale": self.scale_spin.value(), "top": self.margins["top"].value(), "bottom": self.margins["bottom"].value(),
+                "left": self.margins["left"].value(), "right": self.margins["right"].value(),
+                "page": self.page_box.currentData(), "landscape": self.landscape(),
+                "font": self.font_box.currentFont().family(), "color": self._color.name(), "bg": bg}
 
     def choices(self) -> dict:
+        p = self.params()
         data = self.bg_box.currentData()
-        out = {"preview_font": self.view.family, "preview_size": self.view.size,
-               "preview_color": self.view.color.name(), "preview_landscape": self.landscape}
-        if data:
-            out["preview_bg"] = data[0]
-        return out
+        return {"preview_font": p["font"], "preview_color": p["color"], "preview_landscape": p["landscape"],
+                "preview_bg": data[0] if data else "",
+                "worksheet": {**{k: p[k] for k in ("add_lines", "include_plain", "scale", "top", "bottom", "left", "right", "page")},
+                              "presets": self.presets, "last_preset": self.last_preset}}
+
+    # ---- painting (one path for preview, print and PDF)
+    def _paint(self, printer: QPrinter, preview: bool = False):
+        W.paint_worksheet(printer, self.code, self.plain, self.key_line, self.params(), self.scan if preview else None)
+
+    def _first_show(self):
+        self.preview.fitToWidth()
+        self.preview.updatePreview()
+
+    def _update_preview(self):
+        W.configure_printer(self.printer, self.page_box.currentData(), self.landscape())
+        self.preview.updatePreview()
+
+    def _changed(self, *_):
+        self.timer.start()
+
+    def _orientation_changed(self, *_):
+        self._changed()
+
+    # ---- look
+    def _paint_swatch(self):
+        c = self._color
+        fg = "#000000" if c.lightness() > 128 else "#ffffff"
+        self.color_btn.setStyleSheet(f"QPushButton#pv {{ background: {c.name()}; color: {fg}; }}")
+
+    def _pick_color(self):
+        c = QColorDialog.getColor(self._color, self, "Pick a color")
+        if c.isValid():
+            self._color = c
+            self._paint_swatch()
+            self._changed()
 
     def _step_bg(self, d: int):
         n = self.bg_box.count()
         if n:
             self.bg_box.setCurrentIndex((self.bg_box.currentIndex() + d) % n)
 
-    def _set_bg(self, *_):
-        data = self.bg_box.currentData()
-        self.view.bg = load_bg(data[1], self.landscape) if data else QPixmap()
-        self.view.update()
+    # ---- scale
+    def _set_scale(self, v: int):
+        v = max(L.MIN_SCALE, min(L.MAX_SCALE, int(v)))
+        for w in (self.scale_slider, self.scale_spin):
+            w.blockSignals(True)
+            w.setValue(v)
+            w.blockSignals(False)
+        self._changed()
 
-    def _set_orientation(self, landscape: bool):
-        self.landscape = landscape
-        self._set_bg()
+    def fit_to_width(self):
+        wr, cr = W.font_ratios(self.params()["font"])
+        p = self.params()
+        pw, _ = L.printable(p["page"], p["landscape"], p["top"], p["bottom"], p["left"], p["right"])
+        self._set_scale(L.fit_scale(L.longest_line(self.code), pw, L.metrics(100, wr, cr)["cell_w"]))
 
-    def _paint_swatch(self):
-        c = self.view.color
-        fg = "#000000" if c.lightness() > 128 else "#ffffff"
-        self.color_btn.setStyleSheet(f"QPushButton#pv {{ background: {c.name()}; color: {fg}; }}")
+    # ---- presets (scale and margins)
+    def _refresh_presets(self, select: str = ""):
+        self.preset_box.blockSignals(True)
+        self.preset_box.clear()
+        self.preset_box.addItem("(my settings)", "")
+        for name in sorted(self.presets):
+            self.preset_box.addItem(name, name)
+        idx = self.preset_box.findData(select)
+        self.preset_box.setCurrentIndex(idx if idx >= 0 else 0)
+        self.preset_box.blockSignals(False)
 
-    def _changed(self, *_):
-        self.view.family = self.font_box.currentFont().family()
-        self.view.size = self.size_box.value()
-        self.view.update()
-
-    def _pick_color(self):
-        c = QColorDialog.getColor(self.view.color, self, "Pick a color")
-        if c.isValid():
-            self.view.color = c
-            self._paint_swatch()
-            self.view.update()
-
-    def _print(self):
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setPageOrientation(QPageLayout.Landscape if self.landscape else QPageLayout.Portrait)
-        if QPrintDialog(printer, self).exec() != QPrintDialog.Accepted:
+    def _preset_chosen(self, *_):
+        name = self.preset_box.currentData() or ""
+        self.last_preset = name
+        pr = self.presets.get(name)
+        if not pr:
             return
-        self.print_to(printer)
+        for key in ("top", "bottom", "left", "right"):
+            self.margins[key].blockSignals(True)
+            self.margins[key].setValue(float(pr.get(key, W.DEFAULTS[key])))
+            self.margins[key].blockSignals(False)
+        self._set_scale(int(pr.get("scale", 100)))
 
-    def print_to(self, printer):
-        p = QPainter(printer)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.setRenderHint(QPainter.TextAntialiasing)
-        page = printer.pageRect(QPrinter.DevicePixel)
-        v = self.view
-        pw, ph = page_size(v.bg)
-        s = min(page.width() / pw, page.height() / ph)
-        p.translate(page.left() + (page.width() - pw * s) / 2, page.top() + (page.height() - ph * s) / 2)
-        p.scale(s, s)
-        paint_scroll(p, v.bg, v.code, v.key_line, v.family, v.size, v.color)
-        p.end()
+    def _save_preset(self):
+        name, ok = QInputDialog.getText(self, "Save settings", "Name (for example Space paper):")
+        name = name.strip()
+        if not ok or not name:
+            return
+        p = self.params()
+        self.presets[name] = {k: p[k] for k in ("scale", "top", "bottom", "left", "right")}
+        self.last_preset = name
+        self._refresh_presets(name)
+
+    def _delete_preset(self):
+        name = self.preset_box.currentData()
+        if name and name in self.presets:
+            del self.presets[name]
+            self.last_preset = ""
+            self._refresh_presets("")
+
+    # ---- paper picture (preview only)
+    def _load_scan(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Paper picture", "", "Pictures (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if path:
+            self.scan = QImage(path)
+            self._changed()
+
+    def _clear_scan(self):
+        self.scan = QImage()
+        self._changed()
+
+    # ---- output
+    def _job_printer(self, fmt=QPrinter.HighResolution) -> QPrinter:
+        pr = QPrinter(fmt)
+        W.configure_printer(pr, self.page_box.currentData(), self.landscape())
+        return pr
+
+    def print_now(self):
+        pr = self._job_printer()
+        if QPrintDialog(pr, self).exec() != QPrintDialog.Accepted:
+            return
+        # the user may have picked another paper size or orientation in the print window: follow it
+        size = pr.pageLayout().pageSize().id()
+        self.page_box.setCurrentIndex(self.page_box.findData("a4" if size == QPageSize.PageSizeId.A4 else "letter"))
+        (self.landscape_btn if pr.pageLayout().orientation() == QPageLayout.Landscape else self.portrait_btn).setChecked(True)
+        pr.setFullPage(True)
+        pr.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Millimeter)
+        self._paint(pr)
+
+    def save_pdf(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save as PDF", "TAG Cypher worksheet.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        pr = self._job_printer()
+        pr.setOutputFormat(QPrinter.PdfFormat)
+        pr.setOutputFileName(path)
+        self._paint(pr)
+        QMessageBox.information(self, "Saved", f"Saved your worksheet:\n{path}")

@@ -14,6 +14,6 @@ Any change to the desktop app must be mirrored in the website in the same sessio
 
 - `cipher.py` (pure) / `website/cipher.js`: encrypt / decrypt.
 - `print_layout.py` (pure, no Qt) / `website/print_layout.js`: worksheet layout maths (tab expansion, row splitting, cells, fit-to-width, pagination). Keep them line-for-line equivalent; add a case to `tests/vectors.json` for every new rule.
-- `worksheet.py` (app print dialog + preview) / `website/worksheet.js` (on-page preview).
+- `worksheet.py` (page engine: the one paint function for preview, print and PDF) + `preview.py` (the Preview window: the only print window, no separate worksheet button) / `website/worksheet.js` (the Preview's on-page pages) + the Preview controls in `website/app.js`.
 - `art/output_###.png` are the Preview backgrounds; `build_assets.py` (run by `build_exe.bat`) regenerates the website's pictures and the exe's bundled art.
 - Settings: `%APPDATA%\TAGCypher\settings.json` (app), `localStorage` key `tagcypher` (website).

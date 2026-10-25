@@ -19,7 +19,6 @@
     <div class="actions">
       <button id="previewBtn" class="act" title="See your Secret Code on old paper, pick a font and color, and print it">Preview</button>
       <button id="muteBtn" class="act icon" title="Sound is on (click to mute)" aria-label="Sound on" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" fill="currentColor"></path><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"></path></svg></button>
-      <button id="worksheetBtn" class="act mid" title="Print a worksheet with an answer line under every letter of the Secret Code">Worksheet</button>
       <button id="themeBtn" class="act" title="Change the main color of the whole page">Theme</button>
       <button id="copyAll" class="act wide" title="Copy the secret code and the Secret Key together, ready to paste into a message">Copy Key &amp; Code</button>
     </div>
@@ -100,43 +99,56 @@
   </section>
 </main>
 
-<div id="preview" class="overlay" hidden>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Preview">
-    <div class="controls">
-      <label>Font <select id="fontSel"></select></label>
-      <button class="small" id="localFonts" hidden title="Use the fonts installed on this computer (your browser will ask permission)">PC Fonts</button>
-      <label>Size <input id="sizeIn" type="number" min="10" max="120" value="36"></label>
-      <button type="button" id="colorBtn" class="colorbtn" title="Pick the color of the letters"><span class="dot" id="colorDot"></span>Color</button><input id="colorIn" type="hidden" value="#3b1f0a">
-      <div class="bgrow" id="bgRow">
-        <span class="bglabel">Background</span>
-        <div class="bgpick">
-          <button type="button" id="bgBtn" class="bgcur" aria-haspopup="listbox" aria-expanded="false" title="Pick a background picture">
-            <img id="bgCurImg" alt=""><span id="bgCurName"></span><span aria-hidden="true">▾</span>
-          </button>
-          <ul id="bgList" class="bglist" role="listbox" hidden></ul>
+<div id="preview" class="overlay wsov" hidden>
+  <div class="dialog wsdlg" role="dialog" aria-modal="true" aria-label="Preview">
+    <div class="wsbody">
+      <aside class="wsctl">
+        <h3>Look</h3>
+        <div class="wsrow"><select id="fontSel" aria-label="Font" title="Pick a font"></select>
+          <button class="small" id="localFonts" hidden title="Use the fonts installed on this computer (your browser will ask permission)">PC Fonts</button></div>
+        <button type="button" id="colorBtn" class="colorbtn" title="Pick the color of the letters"><span class="dot" id="colorDot"></span>Color</button><input id="colorIn" type="hidden" value="#3b1f0a">
+        <div class="bgrow" id="bgRow">
+          <div class="bgpick">
+            <button type="button" id="bgBtn" class="bgcur" aria-haspopup="listbox" aria-expanded="false" title="Pick a background picture">
+              <img id="bgCurImg" alt=""><span id="bgCurName"></span><span aria-hidden="true">▾</span>
+            </button>
+            <ul id="bgList" class="bglist" role="listbox" hidden></ul>
+          </div>
+          <button type="button" class="small" id="bgUp" title="Previous background" aria-label="Previous background">▲</button>
+          <button type="button" class="small" id="bgDown" title="Next background" aria-label="Next background">▼</button>
         </div>
-        <button type="button" class="small" id="bgUp" title="Previous background" aria-label="Previous background">▲</button>
-        <button type="button" class="small" id="bgDown" title="Next background" aria-label="Next background">▼</button>
-      </div>
-    </div>
-    <div class="stage">
-      <div class="page" id="page">
-        <img id="pageImg" src="" alt="" class="parchment">
-        <div class="text" id="pageText">
-          <div class="code" id="pageCode"></div>
-          <div class="keyline" id="pageKey"></div>
+        <h3>Page</h3>
+        <div class="wsrow">
+          <select id="wsPage" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option></select>
+          <button type="button" class="iconsq" id="portraitBtn" title="Portrait (tall page)" aria-label="Portrait" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect></svg></button>
+          <button type="button" class="iconsq" id="landscapeBtn" title="Landscape (wide page)" aria-label="Landscape" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"></rect></svg></button>
         </div>
-      </div>
-    </div>
-    <div class="controls bottom">
-      <button class="iconsq" id="portraitBtn" title="Portrait (tall page)" aria-label="Portrait" aria-pressed="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect></svg>
-      </button>
-      <button class="iconsq" id="landscapeBtn" title="Landscape (wide page)" aria-label="Landscape" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"></rect></svg>
-      </button>
-      <button class="w100" id="printBtn" title="Print this page">Print</button>
-      <button class="w100 dim" id="closeBtn">Close</button>
+        <h3>Size</h3>
+        <div class="wsrow"><input type="range" id="wsScale" min="50" max="200" value="100" aria-label="Size"><input type="number" id="wsScaleNum" min="50" max="200" value="100" aria-label="Size in percent"><span>%</span></div>
+        <button type="button" class="dim" id="wsFit" title="Pick the biggest size where your longest line fits on the page">Fit to width</button>
+        <h3>Margins (mm)</h3>
+        <div class="wsmargins">
+          <label>Top <input type="number" id="wsTop" min="0" max="80" step="0.5" value="25"></label>
+          <label>Bottom <input type="number" id="wsBottom" min="0" max="80" step="0.5" value="25"></label>
+          <label>Left <input type="number" id="wsLeft" min="0" max="80" step="0.5" value="25"></label>
+          <label>Right <input type="number" id="wsRight" min="0" max="80" step="0.5" value="25"></label>
+        </div>
+        <label class="wscheck" title="Draw a line under every letter so you can write the answer"><input type="checkbox" id="wsLines" checked> Add answer lines</label>
+        <label class="wscheck" title="Also print the readable message under the code (no answer lines)"><input type="checkbox" id="wsPlain"> Include my Secret Code?</label>
+        <h3>Saved settings</h3>
+        <select id="wsPreset" aria-label="Saved settings" title="Saved size and margins, for example one for each pre-printed paper"></select>
+        <div class="wsrow"><button type="button" class="dim" id="wsSave" title="Remember the current size and margins under a name">Save as…</button><button type="button" class="dim" id="wsDel" title="Forget the chosen preset">Delete</button></div>
+        <h3>Paper picture</h3>
+        <button type="button" class="dim" id="wsBgBtn" title="Show a scan of your pre-printed paper under the preview to line things up. It is never printed.">Load picture (preview only)…</button>
+        <input type="file" id="wsBgFile" accept="image/*" hidden>
+        <button type="button" class="dim" id="wsBgClear">Remove</button>
+        <div class="wsrow wsbtns"><button type="button" id="printBtn" title="Print this page">Print</button><button type="button" class="dim" id="closeBtn">Close</button></div>
+        <p class="wsnote" id="wsInfo"></p>
+        <p class="wsnote">To save a PDF, choose "Save as PDF" in the print window.</p>
+      </aside>
+      <div class="wsstage" id="wsStage"><div id="wsScaler"><div id="wsPages"></div></div></div>
     </div>
   </div>
 </div>
@@ -178,46 +190,6 @@
   </div>
 </div>
 
-
-<div id="wsPanel" class="overlay wsov" hidden>
-  <div class="dialog wsdlg" role="dialog" aria-modal="true" aria-label="Print worksheet">
-    <div class="wsbody">
-      <aside class="wsctl">
-        <h3>Page</h3>
-        <div class="wsrow">
-          <select id="wsPage" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option></select>
-          <button type="button" class="iconsq" id="wsPortrait" title="Portrait (tall page)" aria-label="Portrait" aria-pressed="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect></svg></button>
-          <button type="button" class="iconsq" id="wsLandscape" title="Landscape (wide page)" aria-label="Landscape" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"></rect></svg></button>
-        </div>
-        <h3>Size</h3>
-        <div class="wsrow"><input type="range" id="wsScale" min="50" max="200" value="100" aria-label="Size"><input type="number" id="wsScaleNum" min="50" max="200" value="100" aria-label="Size in percent"><span>%</span></div>
-        <button type="button" class="dim" id="wsFit" title="Pick the biggest size where your longest line fits on the page">Fit to width</button>
-        <h3>Margins (mm)</h3>
-        <div class="wsmargins">
-          <label>Top <input type="number" id="wsTop" min="0" max="80" step="0.5" value="12"></label>
-          <label>Bottom <input type="number" id="wsBottom" min="0" max="80" step="0.5" value="12"></label>
-          <label>Left <input type="number" id="wsLeft" min="0" max="80" step="0.5" value="12"></label>
-          <label>Right <input type="number" id="wsRight" min="0" max="80" step="0.5" value="12"></label>
-        </div>
-        <label class="wscheck" title="Draw a line under every letter so you can write the answer"><input type="checkbox" id="wsLines" checked> Add answer lines</label>
-        <label class="wscheck" title="Also print the readable message under the code (no answer lines)"><input type="checkbox" id="wsPlain"> Include my Secret Code?</label>
-        <h3>Saved settings</h3>
-        <select id="wsPreset" aria-label="Saved settings" title="Saved scale and margins, for example one for each pre-printed paper"></select>
-        <div class="wsrow"><button type="button" class="dim" id="wsSave" title="Remember the current scale and margins under a name">Save as…</button><button type="button" class="dim" id="wsDel" title="Forget the chosen preset">Delete</button></div>
-        <h3>Paper picture</h3>
-        <button type="button" class="dim" id="wsBgBtn" title="Show a scan of your pre-printed paper under the preview to line things up. It is never printed.">Load picture (preview only)…</button>
-        <input type="file" id="wsBgFile" accept="image/*" hidden>
-        <button type="button" class="dim" id="wsBgClear">Remove</button>
-        <div class="wsrow wsbtns"><button type="button" id="wsPrint">Print</button><button type="button" class="dim" id="wsClose">Close</button></div>
-        <p class="wsnote" id="wsInfo"></p>
-        <p class="wsnote">To save a PDF, choose "Save as PDF" in the print window.</p>
-      </aside>
-      <div class="wsstage" id="wsStage"><div id="wsScaler"><div id="wsPages"></div></div></div>
-    </div>
-  </div>
-</div>
 
 <script src="art/backgrounds.js"></script>
 <script src="cipher.js"></script>

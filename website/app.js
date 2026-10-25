@@ -470,102 +470,72 @@
     fontSel.appendChild(o);
   }
   FONTS.forEach(addFont);
-  fontSel.value = settings.font && FONTS.indexOf(settings.font) >= 0 ? settings.font : 'Georgia';
-  $('sizeIn').value = settings.size || 36;
+  fontSel.value = settings.font && FONTS.indexOf(settings.font) >= 0 ? settings.font : 'Consolas';
   $('colorIn').value = settings.color || '#3b1f0a';
   $('colorDot').style.setProperty('--dot', $('colorIn').value);
 
-  /* ---- backgrounds (the list comes from art/backgrounds.js, which build_exe.bat regenerates from the art folder) ---- */
-  var BGS = window.TAG_BACKGROUNDS || [], bgIndex = 0, bgList = $('bgList');
-  function bgSet(i, noSave) {
-    if (!BGS.length) return;
-    bgIndex = mod(i, BGS.length);
-    var b = BGS[bgIndex], page = $('page');
-    $('pageImg').src = b.file;
-    sizePage(b);
-    $('bgCurImg').src = b.thumb; $('bgCurName').textContent = b.name;
-    Array.prototype.forEach.call(bgList.children, function (li, k) { li.setAttribute('aria-selected', String(k === bgIndex)); });
-    if (!noSave) save({ bg: b.id });
-    if (!$('preview').hidden) applyPreview();
-  }
+  /* ---- backgrounds (the list comes from art/backgrounds.js, which build_exe.bat regenerates from the art folder);
+          index -1 is "No background" (plain paper, for pre-printed sheets) ---- */
+  var BGS = window.TAG_BACKGROUNDS || [], bgIndex = BGS.length ? 0 : -1, bgList = $('bgList');
+  var NONE_THUMB = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42"><rect width="34" height="42" fill="#fff"/></svg>');
   var landscape = !!settings.landscape;
-  function sizePage(b) {
-    var page = $('page');
-    page.classList.toggle('landscape', landscape);
-    page.style.setProperty('--arp', String(b.w / b.h));                       // the picture's own (portrait) proportions
-    page.style.setProperty('--ar', landscape ? b.h + ' / ' + b.w : b.w + ' / ' + b.h);
-    page.style.setProperty('--arn', String(landscape ? b.h / b.w : b.w / b.h));
-    page.style.setProperty('--u', String(landscape ? 612 * b.h / b.w : 612));  // short side of the page = 612 units
+  function currentBg() { return bgIndex >= 0 ? BGS[bgIndex] : null; }
+  function styleNow() { return { family: fontSel.value, color: $('colorIn').value, bg: currentBg(), landscape: landscape }; }
+  function styleChanged() { TAGWorksheet.update(styleNow()); }
+  function bgSet(i, noSave) {
+    bgIndex = i < -1 ? BGS.length - 1 : (i > BGS.length - 1 ? -1 : i);
+    var b = currentBg();
+    $('bgCurImg').src = b ? b.thumb : NONE_THUMB; $('bgCurName').textContent = b ? b.name : 'No background';
+    Array.prototype.forEach.call(bgList.children, function (li, k) { li.setAttribute('aria-selected', String(k - 1 === bgIndex)); });
+    if (!noSave) save({ bg: b ? b.id : 0 });
+    styleChanged();
   }
   function setOrientation(l, noSave) {
     landscape = l;
     $('portraitBtn').setAttribute('aria-pressed', String(!l));
     $('landscapeBtn').setAttribute('aria-pressed', String(l));
-    if (BGS.length) sizePage(BGS[bgIndex]);
     if (!noSave) save({ landscape: l });
-    if (!$('preview').hidden) applyPreview();
+    styleChanged();
   }
   $('portraitBtn').addEventListener('click', function () { setOrientation(false); });
   $('landscapeBtn').addEventListener('click', function () { setOrientation(true); });
   function bgClose() { bgList.hidden = true; $('bgBtn').setAttribute('aria-expanded', 'false'); }
-  if (!BGS.length) $('bgRow').hidden = true;
-  BGS.forEach(function (b, k) {
+  [null].concat(BGS).forEach(function (b, k) {
     var li = document.createElement('li'), im = document.createElement('img'), sp = document.createElement('span');
-    li.setAttribute('role', 'option'); im.src = b.thumb; im.alt = ''; sp.textContent = b.name;
+    li.setAttribute('role', 'option'); im.src = b ? b.thumb : NONE_THUMB; im.alt = ''; sp.textContent = b ? b.name : 'No background';
     li.appendChild(im); li.appendChild(sp);
-    li.addEventListener('click', function () { bgSet(k); bgClose(); });
+    li.addEventListener('click', function () { bgSet(k - 1); bgClose(); });
     bgList.appendChild(li);
   });
   $('bgBtn').addEventListener('click', function () {
     var open = bgList.hidden; bgList.hidden = !open; this.setAttribute('aria-expanded', String(open));
-    if (open && bgList.children[bgIndex]) bgList.children[bgIndex].scrollIntoView({ block: 'nearest' });
+    if (open && bgList.children[bgIndex + 1]) bgList.children[bgIndex + 1].scrollIntoView({ block: 'nearest' });
   });
   $('bgUp').addEventListener('click', function () { bgSet(bgIndex - 1); });
   $('bgDown').addEventListener('click', function () { bgSet(bgIndex + 1); });
   document.addEventListener('click', function (e) { if (!e.target.closest('.bgpick')) bgClose(); });
-  var savedBg = BGS.findIndex(function (b) { return b.id === settings.bg; });
-  bgSet(savedBg >= 0 ? savedBg : 0, true);
+  var savedBg = settings.bg === 0 ? -1 : BGS.findIndex(function (b) { return b.id === settings.bg; });
+  bgSet(settings.bg === undefined ? (BGS.length ? 0 : -1) : (settings.bg === 0 ? -1 : (savedBg >= 0 ? savedBg : 0)), true);
   setOrientation(landscape, true);
 
-  function applyPreview() {
-    var size = Math.min(120, Math.max(10, parseInt($('sizeIn').value, 10) || 36));
-    var page = $('page'), code = $('pageCode');
-    code.style.fontFamily = '"' + fontSel.value + '", cursive, serif';
-    page.style.setProperty('--ink', $('colorIn').value);
-    var box = $('pageText');
-    page.style.setProperty('--size', size);
-    var s = size;
-    while (s > 8 && box.scrollHeight > box.clientHeight + 1) { s -= 2; page.style.setProperty('--size', s); }   // shrink to fit
-    save({ font: fontSel.value, size: size, color: $('colorIn').value });
-  }
   function keyLine() { var l = letters(); return 'Secret Key: ' + l[0] + ' → ' + l[1] + ' (turn your ring so ' + l[0] + ' lines up with ' + l[1] + ')'; }
   function openPreview() {
-    var code = cracking ? input.value : output.value;
+    var code = cracking ? input.value : output.value, plain = cracking ? output.value : input.value;
     if (!code.trim()) { toast('Type a message first, then press Preview.'); input.focus(); return; }
-    $('pageCode').textContent = code; $('pageKey').textContent = keyLine().replace(' (', String.fromCharCode(10) + '(');
-    $('preview').hidden = false;
-    applyPreview();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyPreview);
-    $('closeBtn').focus();
+    TAGWorksheet.open({ code: code, plain: plain, keyLine: keyLine() }, styleNow());
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(styleChanged);
   }
-  function closePreview() { $('preview').hidden = true; $('previewBtn').focus(); }
+  function closePreview() { TAGWorksheet.close(); $('previewBtn').focus(); }
   $('previewBtn').addEventListener('click', openPreview);
   $('closeBtn').addEventListener('click', closePreview);
+  $('printBtn').addEventListener('click', function () { TAGWorksheet.print(); });
   $('preview').addEventListener('click', function (e) { if (e.target === this) closePreview(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('preview').hidden) closePreview(); });
-  fontSel.addEventListener('change', applyPreview);
-  $('sizeIn').addEventListener('input', applyPreview);
+  fontSel.addEventListener('change', function () { save({ font: fontSel.value }); styleChanged(); });
   $('colorBtn').addEventListener('click', function () {
     pickColor('Letter color', $('colorIn').value, function (hex) {
-      $('colorIn').value = hex; $('colorDot').style.setProperty('--dot', hex); applyPreview();
+      $('colorIn').value = hex; $('colorDot').style.setProperty('--dot', hex); save({ color: hex }); styleChanged();
     });
-  });
-  $('printBtn').addEventListener('click', function () {
-    applyPreview();
-    var st = $('pageStyle');
-    if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
-    st.textContent = '@page { size: letter ' + (landscape ? 'landscape' : 'portrait') + '; margin: 0; }';
-    window.print();
   });
 
   // Chrome / Edge can list the fonts installed on this computer (after asking permission).
@@ -578,7 +548,7 @@
         names.sort();
         var cur = fontSel.value; fontSel.innerHTML = ''; names.forEach(addFont);
         fontSel.value = names.indexOf(cur) >= 0 ? cur : names[0];
-        $('localFonts').hidden = true; applyPreview();
+        $('localFonts').hidden = true; save({ font: fontSel.value }); styleChanged();
       }, function () { toast('No problem – you can still use the fonts in the list.'); });
     });
   }
@@ -678,11 +648,6 @@
   })();
 
   /* ------------------------------------------------------------------ Theme Color button */
-  $('worksheetBtn').addEventListener('click', function () {
-    var code = cracking ? input.value : output.value, plain = cracking ? output.value : input.value;
-    if (!code.trim()) { toast('Type a message first, then press Worksheet.'); input.focus(); return; }
-    TAGWorksheet.open({ code: code, plain: plain, keyLine: keyLine() });
-  });
   $('themeBtn').addEventListener('click', function () {
     pickColor('Theme Color', themeHex, function (hex) { applyTheme(hex); });
   });

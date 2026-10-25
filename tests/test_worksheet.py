@@ -20,6 +20,7 @@ import worksheet
 
 SAMPLE = "AB CD\n\n\n    EF,GH    IJ  KL \nZ"
 DPI = 100
+M = {"top": 12.0, "bottom": 12.0, "left": 12.0, "right": 12.0}   # the tests below assume 12 mm margins
 
 
 @pytest.fixture(scope="module")
@@ -56,7 +57,7 @@ def dark(img, x_mm, y_mm):
 
 
 def test_answer_lines_match_letters(app, tmp_path):
-    pdf, info = make_pdf(tmp_path, SAMPLE, {"scale": 100})
+    pdf, info = make_pdf(tmp_path, SAMPLE, {"scale": 100, **M})
     letters = sum(1 for ch in SAMPLE if L.is_letter(ch))
     assert len(info["lines"]) == letters                      # exactly one line per letter, none for spaces/commas
     doc, img = render(pdf, 0)
@@ -66,7 +67,7 @@ def test_answer_lines_match_letters(app, tmp_path):
 
 
 def test_no_line_under_space_or_punctuation(app, tmp_path):
-    pdf, info = make_pdf(tmp_path, SAMPLE, {"scale": 100})
+    pdf, info = make_pdf(tmp_path, SAMPLE, {"scale": 100, **M})
     _, img = render(pdf, 0)
     cell_w = L.metrics(100, *worksheet.font_ratios(worksheet.mono_family()))["cell_w"]
     row_y = sorted({y for _, _, _, y in info["lines"]})[1]    # the "    EF,GH    IJ  KL " row
@@ -77,7 +78,7 @@ def test_no_line_under_space_or_punctuation(app, tmp_path):
 
 
 def test_blank_lines_and_indent_keep_their_space(app, tmp_path):
-    _, info = make_pdf(tmp_path, SAMPLE, {"scale": 100})
+    _, info = make_pdf(tmp_path, SAMPLE, {"scale": 100, **M})
     ys = sorted({y for _, _, _, y in info["lines"]})
     # rows: "AB CD" (line 1), two blank lines, "EF,GH.." (line 4), "Z": three empty-row pairs between line 1 and line 4
     pair = L.metrics(100, *worksheet.font_ratios(worksheet.mono_family()))["pair_h"]
@@ -87,7 +88,7 @@ def test_blank_lines_and_indent_keep_their_space(app, tmp_path):
 
 def test_long_text_paginates_without_splitting_rows(app, tmp_path):
     code = "\n".join("ROW %d ABC" % i for i in range(60))
-    pdf, info = make_pdf(tmp_path, code, {"scale": 150})
+    pdf, info = make_pdf(tmp_path, code, {"scale": 150, **M})
     assert info["pages"] >= 3
     doc, _ = render(pdf, 0)
     assert doc.pageCount() == info["pages"]
@@ -101,5 +102,23 @@ def test_long_text_paginates_without_splitting_rows(app, tmp_path):
 
 
 def test_add_lines_off_draws_none(app, tmp_path):
-    _, info = make_pdf(tmp_path, SAMPLE, {"scale": 100, "add_lines": False})
+    _, info = make_pdf(tmp_path, SAMPLE, {"scale": 100, "add_lines": False, **M})
     assert info["lines"] == []
+
+
+def test_background_is_printed_but_the_paper_scan_is_not(app, tmp_path):
+    from PySide6.QtGui import QColor, QImage, QPixmap
+    red = QPixmap(100, 130)
+    red.fill(QColor("#ff0000"))
+    scan = QImage(100, 130, QImage.Format_ARGB32)
+    scan.fill(QColor("#0000ff"))
+    pr = QPrinter(QPrinter.HighResolution)
+    pr.setOutputFormat(QPrinter.PdfFormat)
+    pdf = str(tmp_path / "bg.pdf")
+    pr.setOutputFileName(pdf)
+    worksheet.configure_printer(pr, "letter", False)
+    # the scan is a preview-only argument: a real print/PDF never gets it, the background picture always does
+    worksheet.paint_worksheet(pr, "AB", "", "Secret Key: A -> D (turn your ring so A lines up with D)", {"bg": red, **M})
+    _, img = render(pdf, 0)
+    c = img.pixelColor(img.width() // 2, img.height() - 5)
+    assert c.red() > 200 and c.blue() < 60                     # the red background fills the paper

@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
 from cipher import decrypt, encrypt
 from note_editor import NoteEditor
 from preview import PreviewDialog
-from worksheet import WorksheetDialog, mono_family
 import ring_widget
 import print_layout
 import theme
@@ -244,11 +243,8 @@ class MainWindow(QWidget):
         copy_out.clicked.connect(lambda: self.copy(self.output.toPlainText()))
 
         previewb = QPushButton("Preview")
-        previewb.setToolTip("See your Secret Code on old paper, pick a font and color, and print it")
+        previewb.setToolTip("See your Secret Code on a background picture with an answer line under every letter, then print it")
         previewb.clicked.connect(self.show_preview)
-        worksheetb = QPushButton("Worksheet")
-        worksheetb.setToolTip("Print a worksheet with an answer line under every letter of the Secret Code")
-        worksheetb.clicked.connect(self.show_worksheet)
         self.mute_btn = QPushButton()
         self.mute_btn.setToolTip("Turn sounds on or off")
         self.mute_btn.setFocusPolicy(Qt.NoFocus)
@@ -260,10 +256,9 @@ class MainWindow(QWidget):
         theme_btn.setToolTip("Change the main color of the whole app")
         theme_btn.setFocusPolicy(Qt.NoFocus)
         theme_btn.clicked.connect(self.pick_theme)
-        for b in (previewb, worksheetb, self.mute_btn, theme_btn, copy_all):
+        for b in (previewb, self.mute_btn, theme_btn, copy_all):
             b.setObjectName("action")
         previewb.setFixedWidth(86)
-        worksheetb.setFixedWidth(100)
         self.mute_btn.setFixedWidth(48)
         self.mute_btn.setIconSize(QSize(24, 24))
         theme_btn.setFixedWidth(76)
@@ -273,7 +268,6 @@ class MainWindow(QWidget):
             b.setFixedWidth(88)
         modes.setSpacing(6)
         modes.addWidget(previewb)
-        modes.addWidget(worksheetb)
         modes.addWidget(self.mute_btn)
         modes.addWidget(theme_btn)
         modes.addWidget(copy_all)
@@ -462,23 +456,13 @@ class MainWindow(QWidget):
                                  "(or no email app was found).\n\nI copied it for you. "
                                  "Open your email and paste it in.")
 
-    # ---- preview
+    # ---- preview (the one place for printing: background, answer lines, size, margins, saved settings)
     def show_preview(self):
-        code, _ = self.code_and_message()
+        code, message = self.code_and_message()
         if not code.strip():
             self.info("Nothing to preview yet", "Type a message first, then press Preview.")
             return
-        dlg = PreviewDialog(self, code, self.key_line(), self.settings)
-        dlg.exec()
-        self.settings.update(dlg.choices())
-
-    # ---- worksheet (answer lines)
-    def show_worksheet(self):
-        code, message = self.code_and_message()
-        if not code.strip():
-            self.info("Nothing to print yet", "Type a message first, then press Worksheet.")
-            return
-        dlg = WorksheetDialog(self, code, message, self.key_line(), self.settings)
+        dlg = PreviewDialog(self, code, message, self.key_line(), self.settings)
         dlg.exec()
         self.settings.update(dlg.choices())
 
