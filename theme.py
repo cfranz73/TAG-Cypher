@@ -52,3 +52,43 @@ def style(sheet: str) -> str:
     if not _dh and _sat == 1.0:
         return sheet
     return _HEX.sub(lambda m: hex_of(m.group(0)), sheet)
+
+
+# ---- spin boxes: explicit, stacked up/down buttons so the arrow you see is exactly the area you click -------------------
+def spin_style(border="#8a3fc4", arrow="#e9d8ff", height=30) -> str:
+    """Stylesheet for QSpinBox / QDoubleSpinBox with two stacked buttons; writes the small arrow pictures it needs."""
+    import hashlib
+    import os
+    import tempfile
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QPainter, QPixmap, QPolygonF
+
+    col = qcolor(arrow)
+    folder = os.path.join(tempfile.gettempdir(), "tagcypher_arrows_" + hashlib.md5(col.name().encode()).hexdigest()[:8])
+    os.makedirs(folder, exist_ok=True)
+    for name, pts in (("up", ((1, 8), (6, 2), (11, 8))), ("down", ((1, 2), (6, 8), (11, 2)))):
+        path = os.path.join(folder, name + ".png")
+        if not os.path.exists(path):
+            pm = QPixmap(12, 10)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            p.setBrush(col)
+            p.drawPolygon(QPolygonF([QPointF(*pt) for pt in pts]))
+            p.end()
+            pm.save(path, "PNG")
+    f = folder.replace("\\", "/")
+    half = max(8, height // 2)
+    return f"""
+QSpinBox, QDoubleSpinBox {{ padding-right: 30px; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right;
+    width: 28px; height: {half}px; border-left: 1px solid {border}; border-bottom: 1px solid {border}; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right;
+    width: 28px; height: {half}px; border-left: 1px solid {border}; }}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover
+    {{ background: {qcolor("#55308a").name()}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url({f}/up.png); width: 12px; height: 10px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url({f}/down.png); width: 12px; height: 10px; }}
+"""

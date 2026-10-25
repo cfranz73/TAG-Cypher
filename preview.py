@@ -73,7 +73,7 @@ class PreviewDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Preview")
         self.resize(1240, 860)
-        self.setStyleSheet(theme.style(DIALOG_STYLE))
+        self.setStyleSheet(theme.style(DIALOG_STYLE) + theme.spin_style(height=CONTROL_H - 4))
         self.code, self.plain, self.key_line = code, plain, key_line
         ws = settings.get("worksheet", {})
         self.presets = dict(ws.get("presets", {}))

@@ -98,6 +98,11 @@ def speaker_icon(muted: bool) -> QIcon:
     return QIcon(pm)
 
 
+def app_style() -> str:
+    """The app's stylesheet in the current theme colour, plus explicit up/down buttons for number boxes."""
+    return theme.style(STYLE) + theme.spin_style(height=26)
+
+
 def resource(name: str) -> str:
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, name)
@@ -363,7 +368,7 @@ class MainWindow(QWidget):
         """Re-tint the whole app (stylesheet, ring, icons) to the chosen colour."""
         self.settings["theme_color"] = theme.set_theme(hex_color)
         ring_widget.apply_theme()
-        QApplication.instance().setStyleSheet(theme.style(STYLE))
+        QApplication.instance().setStyleSheet(app_style())
         self.copy_key_btn.setIcon(copy_icon())
         for b in self.copy_icon_buttons:
             b.setIcon(copy_icon())
@@ -439,7 +444,7 @@ class MainWindow(QWidget):
         box = QMessageBox(self)
         box.setWindowTitle(title)
         box.setText(text)
-        box.setStyleSheet(theme.style(STYLE))
+        box.setStyleSheet(app_style())
         box.exec()
 
     # ---- email
@@ -487,7 +492,7 @@ def main():
     app.setApplicationName("TAG Cypher")
     theme.set_theme(load_settings().get("theme_color", theme.DEFAULT_THEME))
     ring_widget.apply_theme()
-    app.setStyleSheet(theme.style(STYLE))
+    app.setStyleSheet(app_style())
     w = MainWindow()
     w.show()
     sys.exit(app.exec())
